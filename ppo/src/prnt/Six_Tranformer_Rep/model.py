@@ -650,8 +650,16 @@ class SixTransformerRepNet(BalatroEntityNet):
                 "token_features": D_TOKEN,
                 "token_packing": {
                     "enabled": self.dynamic_tokens,
-                    "strategy": "active tokens first, padded to the next compile-friendly bucket",
-                    "length_buckets": list(TOKEN_LENGTH_BUCKETS),
+                    "strategy": (
+                        "active tokens first, padded to the next compile-friendly bucket"
+                        if self.dynamic_tokens
+                        else "fixed global + entity sequence; inactive keys masked in place"
+                    ),
+                    "length_buckets": (
+                        list(TOKEN_LENGTH_BUCKETS)
+                        if self.dynamic_tokens
+                        else [MAX_TOKENS + 1]
+                    ),
                 },
                 "token_layout": {
                     "hand": [TOK_HAND_START, MAX_HAND_TOKENS],

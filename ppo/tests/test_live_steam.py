@@ -107,7 +107,7 @@ def test_action_id_translation_all_families() -> None:
     assert action_id_to_jackdaw_action(ACT_SORT_HAND_RANK) == SortHand(mode="rank")
     assert action_id_to_jackdaw_action(ACT_SORT_HAND_SUIT) == SortHand(mode="suit")
 
-    # Shop / Pack / Inventory entity actions (1283..1336)
+    # Shop / Pack / Inventory entity actions (1283..1361)
     assert action_id_to_jackdaw_action(ACT_BUY_SHOP_START + 2) == BuyCard(shop_index=2)
     assert action_id_to_jackdaw_action(ACT_BUY_AND_USE_START + 1) == BuyAndUse(
         shop_index=1, target_indices=None

@@ -15,10 +15,10 @@
 - Saved-state/Boss Practice: disabled
 - Curriculum: White through Gold, 90/10 current-to-earlier Stake replay after White
 - Runtime: NVIDIA RTX 5060 Ti 16 GB
-- Last recorded progress: 40,000 / 300,000,000 decisions (update 1)
-- Last recorded White-stage metrics: mean Ante 1.001, mean rounds 0.018, KL 0.00792,
-  value ECE 0.006
-- Last recorded Token telemetry: mean 7.74 active tokens, P95 12, peak 18, fixed sequence 116
+- Last recorded progress: 80,000 / 300,000,000 decisions (update 2)
+- Last recorded White-stage metrics: mean Ante 1.001, mean rounds 0.016, KL 0.00620,
+  value ECE 0.00138
+- Last recorded Token telemetry: mean 7.78 active tokens, P95 12, peak 19, fixed sequence 116
 - Repository-run configuration SHA-256:
   `248949da0190318c2cbbbaadac57fedc7c50f157fc9da4343c29d811ac2e7d38`
 - Active source-run configuration SHA-256:

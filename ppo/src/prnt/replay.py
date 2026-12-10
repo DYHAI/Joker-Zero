@@ -604,7 +604,7 @@ def describe_action(
         base.update(kind="order", label="Sort Hand by Suit")
         return base
 
-    # 4. Shop / Pack / Inventory (1283..1336)
+    # 4. Shop / Pack / Inventory (1283..1361)
     if ACT_BUY_SHOP_START <= action_id < ACT_BUY_AND_USE_START:
         idx = action_id - ACT_BUY_SHOP_START
         if idx < len(shop_jokers):

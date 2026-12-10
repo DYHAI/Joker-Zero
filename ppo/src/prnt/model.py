@@ -429,7 +429,7 @@ class BalatroEntityNet(nn.Module):
         shop_pair = score_zone(SHOP_CARD_SLICE, self.buy_shop_head)  # (B, 6, 2)
         buy_shop_logits = shop_pair[:, :, 0]  # (B, 6)
         buy_and_use_logits = shop_pair[:, :, 1]  # (B, 6)
-        voucher_logits = score_zone(VOUCHER_SLICE, self.voucher_head).squeeze(-1)  # (B, 8)
+        voucher_logits = score_zone(VOUCHER_SLICE, self.voucher_head).squeeze(-1)
         booster_logits = score_zone(BOOSTER_SLICE, self.booster_head).squeeze(-1)  # (B, 4)
         pack_logits = score_zone(PACK_SLICE, self.pack_head).squeeze(-1)  # (B, 6)
         sell_joker_logits = score_zone(JOKER_SLICE, self.sell_joker_head).squeeze(-1)  # (B, 12)
@@ -463,7 +463,7 @@ class BalatroEntityNet(nn.Module):
                 meta_logits,  # 9
                 buy_shop_logits,  # 6
                 buy_and_use_logits,  # 6
-                voucher_logits,  # 8
+                voucher_logits,  # MAX_VOUCHER_TOKENS
                 booster_logits,  # 4
                 pack_logits,  # 6
                 sell_joker_logits,  # 12

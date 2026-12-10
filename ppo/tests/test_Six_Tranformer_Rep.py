@@ -167,6 +167,10 @@ def test_semantic_model_forward_backward_condition_and_metadata() -> None:
     assert metadata["implementation_revision"] == 4
     assert metadata["observation_schema"]["version"] == 8
     assert metadata["observation_schema"]["token_packing"]["enabled"] is False
+    assert metadata["observation_schema"]["token_packing"]["length_buckets"] == [116]
+    assert "fixed global + entity sequence" in metadata["observation_schema"]["token_packing"][
+        "strategy"
+    ]
     assert model.dynamic_tokens is False
     assert metadata["joker_relative_bias"]["offsets"] == 2 * MAX_JOKER_TOKENS - 1
     assert metadata["observation_schema"]["global_core_features"] == GLOBAL_CORE_FEATURES

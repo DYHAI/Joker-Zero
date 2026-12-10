@@ -9,6 +9,8 @@ import pytest
 from jackdaw.core import Game
 from jackdaw.engine.actions import SelectBlind
 
+import prnt.env as env_constants
+from prnt import model as model_layout
 from prnt.env import (
     ACT_CANCEL_TARGET,
     ACT_CASH_OUT,
@@ -229,6 +231,70 @@ def test_token_bucket_boundaries_include_the_global_token() -> None:
     assert token_length_bucket(48) == 64
     assert token_length_bucket(95) == 96
     assert token_length_bucket(96) == 116
+
+
+def test_fixed_v9_token_and_action_boundaries_are_contiguous() -> None:
+    zones = (
+        ("hand", env_constants.TOK_HAND_START, env_constants.MAX_HAND_TOKENS),
+        ("joker", env_constants.TOK_JOKER_START, env_constants.MAX_JOKER_TOKENS),
+        ("consumable", env_constants.TOK_CONSUMABLE_START, env_constants.MAX_CONSUMABLE_TOKENS),
+        ("shop", env_constants.TOK_SHOP_CARD_START, env_constants.MAX_SHOP_CARD_TOKENS),
+        ("voucher", env_constants.TOK_VOUCHER_START, env_constants.MAX_VOUCHER_TOKENS),
+        ("booster", env_constants.TOK_BOOSTER_START, env_constants.MAX_BOOSTER_TOKENS),
+        ("pack", env_constants.TOK_PACK_START, env_constants.MAX_PACK_TOKENS),
+    )
+    offset = 0
+    for _, start, size in zones:
+        assert start == offset
+        offset += size
+    assert offset == env_constants.MAX_TOKENS == 115
+
+    assert (model_layout.HAND_SLICE.start, model_layout.HAND_SLICE.stop) == (0, 48)
+    assert (model_layout.JOKER_SLICE.start, model_layout.JOKER_SLICE.stop) == (48, 60)
+    assert (model_layout.CONSUMABLE_SLICE.start, model_layout.CONSUMABLE_SLICE.stop) == (60, 66)
+    assert (model_layout.SHOP_CARD_SLICE.start, model_layout.SHOP_CARD_SLICE.stop) == (66, 72)
+    assert (model_layout.VOUCHER_SLICE.start, model_layout.VOUCHER_SLICE.stop) == (72, 105)
+    assert (model_layout.BOOSTER_SLICE.start, model_layout.BOOSTER_SLICE.stop) == (105, 109)
+    assert (model_layout.PACK_SLICE.start, model_layout.PACK_SLICE.stop) == (109, 115)
+
+    action_cuts = [
+        env_constants.ACT_PLAY_START,
+        env_constants.ACT_DISCARD_START,
+        env_constants.ACT_META_START,
+        env_constants.ACT_BUY_SHOP_START,
+        env_constants.ACT_BUY_AND_USE_START,
+        env_constants.ACT_REDEEM_VOUCHER_START,
+        env_constants.ACT_OPEN_BOOSTER_START,
+        env_constants.ACT_PICK_PACK_START,
+        env_constants.ACT_SELL_JOKER_START,
+        env_constants.ACT_SELL_CONSUMABLE_START,
+        env_constants.ACT_USE_CONSUMABLE_START,
+        env_constants.ACT_SWAP_JOKER_RIGHT_START,
+        env_constants.ACT_SWAP_HAND_RIGHT_START,
+        env_constants.ACT_TARGET_CARD_START,
+        env_constants.ACT_CONFIRM_TARGET,
+        env_constants.ACT_CANCEL_TARGET,
+        env_constants.ACTION_DIM,
+    ]
+    assert action_cuts == [
+        0,
+        637,
+        1274,
+        1283,
+        1289,
+        1295,
+        1328,
+        1332,
+        1338,
+        1350,
+        1356,
+        1362,
+        1373,
+        1420,
+        1468,
+        1469,
+        1470,
+    ]
 
 
 def test_target_select_monotonic_add_only_and_no_cancel_loop() -> None:
