@@ -223,13 +223,13 @@ def test_parallel_rollout_stress_no_nans_or_deadlocks() -> None:
 
 
 def test_token_bucket_boundaries_include_the_global_token() -> None:
-    assert TOKEN_LENGTH_BUCKETS == (16, 32, 48, 64, 80, 96, 116)
-    assert token_length_bucket(0) == 16
-    assert token_length_bucket(15) == 16
-    assert token_length_bucket(16) == 32
-    assert token_length_bucket(47) == 48
+    assert TOKEN_LENGTH_BUCKETS == (12, 16, 24, 32, 48, 64, 80, 96, 116)
+    assert token_length_bucket(0) == 12
+    assert token_length_bucket(11) == 12
+    assert token_length_bucket(12) == 16
+    assert token_length_bucket(16) == 24
+    assert token_length_bucket(24) == 32
     assert token_length_bucket(48) == 64
-    assert token_length_bucket(95) == 96
     assert token_length_bucket(96) == 116
 
 

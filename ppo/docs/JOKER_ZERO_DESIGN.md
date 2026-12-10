@@ -128,7 +128,7 @@ Joker-Zero adds or hardens:
 - a shared Rust source of truth for action and token offsets;
 - live/replay evaluators using the same strict checkpoint loader as training;
 - 33 Voucher slots/actions, 48 hand slots, and a 1,470-action space;
-- active-token bucket shapes `16/32/48/64/80/96/116` with fixed-slot scatter;
+- active-token bucket shapes `12/16/24/32/48/64/80/96/116` with fixed-slot scatter;
 - full public deck and Tag-set preservation;
 - hidden deck/RNG resampling tests that require byte-identical observations;
 - three consecutive full regression runs before formal training.

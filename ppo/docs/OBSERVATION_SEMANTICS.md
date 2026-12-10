@@ -30,7 +30,7 @@ every forward:
 1 Global Token + active entities, padded to a fixed bucket
 ```
 
-Buckets are `16, 32, 48, 64, 80, 96, 116`. Trunk outputs are scattered back to the fixed 115
+Buckets are `12, 16, 24, 32, 48, 64, 80, 96, 116`. Trunk outputs are scattered back to the fixed 115
 entity slots before action heads run. A 116-token sequence remains the lossless worst case.
 
 ## Global feature blocks

@@ -109,7 +109,7 @@ choice, not a claim that larger learning rates are universally better.
 - EMA decay: `0.995`
 - Fixed entity capacity: `115`
 - Action space: `1470`
-- Token sequence: dynamic `16/32/48/64/80/96/116` buckets
+- Token sequence: dynamic `12/16/24/32/48/64/80/96/116` buckets
 
 Later-stage entropy, target KL, and the 300M-stage boundaries remain those in the curriculum
 preset. Learning rates decay using the PRNT schedule as stake difficulty increases.

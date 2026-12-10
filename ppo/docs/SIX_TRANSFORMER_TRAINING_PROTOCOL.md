@@ -25,7 +25,7 @@ The curriculum refuses incompatible or pre-audit checkpoints through model/schem
 - Observation schema version 8.
 - 1315 global values: 387 core context, 128 x 7 public deck records, 32 ordered Tag records.
 - Fixed 115-slot capacity with 46 dynamic features each.
-- Active entities are compacted into `16/32/48/64/80/96/116` buckets before the transformer and
+- Active entities are compacted into `12/16/24/32/48/64/80/96/116` buckets before the transformer and
   scattered back to fixed action slots afterward.
 - 637 x 16 exact play previews.
 - Action space 1470, including 33 lossless Voucher candidates.
