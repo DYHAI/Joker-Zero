@@ -1,26 +1,32 @@
 # Semantic P0 observation contract
 
-The `Six_Tranformer_Rep` policy receives fixed-shape arrays written by `balatro-fast`. The contract is
-intentionally about **public player information**, not the complete simulator state: unseen deck
-order, RNG streams, face-down identities, and event-local mutation flags must remain hidden.
+The `Six_Tranformer_Rep` policy receives fixed-capacity arrays written by `balatro-fast`. The
+contract is intentionally about **public player information**, not the complete simulator state:
+unseen deck order, RNG streams, face-down identities, and event-local mutation flags must remain
+hidden.
 
 ## Input channels
 
 | Channel | Shape per environment | Consumer |
 | --- | --- | --- |
 | `global_feats` | `1315 float32` | scalar context, a 128-slot deck set, and ordered Tag records |
-| `tok_valid` | `90 bool` | key-padding mask and pointer-action validity |
-| `tok_kind` | `90 int16` | entity-kind embedding |
-| `tok_center` | `90 int16` | center embedding plus static content projection |
-| `tok_slot` | `90 int16` | ordered Joker slot only; Hand is treated as a set |
-| `tok_feats` | `90 x 46 float32` | dynamic card projection plus semantic effect tags |
+| `tok_valid` | `115 bool` | key-padding mask and pointer-action validity |
+| `tok_kind` | `115 int16` | entity-kind embedding |
+| `tok_center` | `115 int16` | center embedding plus static content projection |
+| `tok_slot` | `115 int16` | ordered Joker slot only; Hand is treated as a set |
+| `tok_feats` | `115 x 46 float32` | dynamic card projection plus semantic effect tags |
 | `play_previews` | `637 x 16 float32` | exact play-subset scoring head |
-| `action_mask` | `1445 bool` | strict legal-action masking |
+| `action_mask` | `1470 bool` | strict legal-action masking |
 
 Both the global vector and every token-feature column participate in a gradient of the policy and
 value heads. A regression test verifies this rather than relying on visual inspection.
 The encoder also asserts that every entity zone fits its fixed capacity; a legal state can never
 be silently truncated.
+
+The model compacts only `tok_valid=True` entities before the transformer trunk and pads the
+microbatch to the smallest fixed bucket in `16, 32, 48, 64, 80, 96, 116`. Trunk outputs are
+scattered back to the fixed 115 entity slots before pointer/action heads run. This preserves every
+action ID while avoiding attention and FFN work over inactive slots.
 
 ## Global feature blocks
 

@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from copy import deepcopy
 from pathlib import Path
 
@@ -9,6 +10,7 @@ import numpy as np
 import pytest
 import torch
 
+from prnt.checkpoint_compat import experiment_metadata_compatible
 from prnt.diagnostics import (
     distribution_metrics,
     episode_metrics,
@@ -35,6 +37,8 @@ from prnt.env import (
     NUM_TAGS,
     TOK_HAND_START,
     TOK_JOKER_START,
+    TOK_PACK_START,
+    TOK_VOUCHER_START,
     FastBalatroVecEnv,
     load_center_keys,
 )
@@ -89,6 +93,7 @@ from prnt.train import (
     ALL_BACK_KEYS,
     _atomic_torch_save,
     _save_ckpt,
+    _truncate_jsonl_to_step,
     _validate_resume_metadata,
     build_train_parser,
     train_config_from_args,
@@ -157,8 +162,10 @@ def test_semantic_model_forward_backward_condition_and_metadata() -> None:
     assert metadata["observation_schema"]["token_features"] == D_TOKEN
     assert metadata["observation_schema"]["card_feature_names"] == list(CARD_FEATURE_NAMES)
     assert metadata["observation_schema"]["global_features"] == D_GLOBAL == 1315
-    assert metadata["observation_schema"]["action_dim"] == ACTION_DIM == 1445
-    assert metadata["implementation_revision"] == 3
+    assert metadata["observation_schema"]["action_dim"] == ACTION_DIM == 1470
+    assert metadata["implementation_revision"] == 4
+    assert metadata["observation_schema"]["version"] == 8
+    assert metadata["observation_schema"]["token_packing"]["enabled"] is True
     assert metadata["joker_relative_bias"]["offsets"] == 2 * MAX_JOKER_TOKENS - 1
     assert metadata["observation_schema"]["global_core_features"] == GLOBAL_CORE_FEATURES
     assert len(GLOBAL_CONTEXT_FEATURE_NAMES) == GLOBAL_CORE_FEATURES - 272
@@ -565,7 +572,7 @@ def test_curriculum_budget_and_checkpoint_loader(tmp_path: Path) -> None:
             assert all(cfg.stakes.count(easier) == 1 for easier in range(1, stage))
     assert stage_config(1, tmp_path, seed=42).lr_muon == 2.0e-3
     assert stage_config(1, tmp_path, seed=42).lr_adam == 1.0e-3
-    assert stage_config(1, tmp_path, seed=42).microbatch_size == 1024
+    assert stage_config(1, tmp_path, seed=42).microbatch_size == 896
     assert (
         stage_config(8, tmp_path, seed=42).total_steps
         - stage_config(7, tmp_path, seed=42).total_steps
@@ -692,6 +699,24 @@ def test_atomic_checkpoint_failure_preserves_existing_file(
     assert list(tmp_path.glob(".latest.pt.*.tmp")) == []
 
 
+def test_resume_truncates_metrics_after_checkpoint_and_keeps_backup(tmp_path: Path) -> None:
+    metrics = tmp_path / "metrics.jsonl"
+    rows = [
+        {"step": 40_000, "update": 1},
+        {"step": 80_000, "update": 2},
+        {"step": 120_000, "update": 3},
+        {"step": 80_000, "update": 2},
+    ]
+    metrics.write_text("".join(json.dumps(row) + "\n" for row in rows), encoding="utf-8")
+
+    _truncate_jsonl_to_step(metrics, 80_000)
+
+    kept = [json.loads(line) for line in metrics.read_text(encoding="utf-8").splitlines()]
+    assert kept == rows[:2]
+    backup = tmp_path / "metrics.before-step-000000080000.jsonl"
+    assert len(backup.read_text(encoding="utf-8").splitlines()) == len(rows)
+
+
 def test_checkpoint_roundtrips_best_plateau_and_resume_contract(tmp_path: Path) -> None:
     model, cfg = _small_model(torch.device("cpu"))
     ema = ModelEMA(model, decay=0.995)
@@ -752,6 +777,24 @@ def test_checkpoint_roundtrips_best_plateau_and_resume_contract(tmp_path: Path) 
     wrong_config["model_config"] = dict(payload["model_config"], d_model=128)
     with pytest.raises(ValueError, match="model_config does not match"):
         _validate_resume_metadata(wrong_config, model, cfg)
+
+
+def test_voucher_capacity_checkpoint_metadata_upgrade_is_explicit() -> None:
+    model, _ = _small_model(torch.device("cpu"))
+    expected = model.experiment_config
+    saved = deepcopy(expected)
+    saved["implementation_revision"] = 3
+    saved["observation_schema"]["version"] = 7
+    saved["observation_schema"]["action_dim"] = 1445
+    saved["observation_schema"]["token_layout"]["voucher"] = [72, 8]
+    saved["observation_schema"]["token_layout"]["booster"] = [80, 4]
+    saved["observation_schema"]["token_layout"]["pack"] = [84, 6]
+
+    assert experiment_metadata_compatible(saved, expected)
+
+    incompatible = deepcopy(saved)
+    incompatible["joker_relative_bias"]["offsets"] += 1
+    assert not experiment_metadata_compatible(incompatible, expected)
 
 
 def test_default_deck_index_uses_embedding_fallback() -> None:
@@ -851,6 +894,65 @@ def test_empty_sets_and_single_item_batches_are_finite() -> None:
 
     outputs = model(*args)
     assert all(bool(torch.isfinite(output).all()) for output in outputs)
+
+
+def test_dynamic_token_packing_matches_full_sequence_outputs() -> None:
+    model, _ = _small_model(torch.device("cpu"))
+    packed = deepcopy(model)
+    packed.dynamic_tokens = True
+    full = deepcopy(model)
+    full.dynamic_tokens = False
+    args = _batch(torch.device("cpu"), num_envs=2)
+    tok_valid = args[1].clone()
+    tok_valid[:, ::7] = False
+    args = (args[0], tok_valid, *args[2:])
+
+    packed.eval()
+    full.eval()
+    with torch.no_grad():
+        packed_outputs = packed(*args)
+        full_outputs = full(*args)
+    for packed_value, full_value in zip(packed_outputs, full_outputs, strict=True):
+        torch.testing.assert_close(packed_value, full_value, rtol=1e-5, atol=1e-6)
+
+
+def test_dynamic_token_packing_preserves_action_slot_mapping() -> None:
+    model, _ = _small_model(torch.device("cpu"))
+    args = list(_batch(torch.device("cpu"), num_envs=1))
+    selected = torch.tensor(
+        [
+            TOK_HAND_START + 2,
+            TOK_HAND_START + 10,
+            TOK_JOKER_START + 0,
+            TOK_JOKER_START + 3,
+            TOK_VOUCHER_START + 7,
+            TOK_PACK_START + 5,
+        ]
+    )
+    args[1].zero_()
+    args[1][0, selected] = True
+    args[2].zero_()
+    args[3].zero_()
+    args[4].fill_(-1)
+    args[4][0, TOK_JOKER_START : TOK_JOKER_START + MAX_JOKER_TOKENS] = torch.arange(
+        MAX_JOKER_TOKENS
+    )
+    args[5].zero_()
+
+    embedded = model._embed_with_semantics(*args[:6])
+    packed = model._compact_embedded(*embedded, args[1], args[4])
+    gather_index, compact_valid = packed[-2:]
+
+    assert gather_index[0, 0].item() == 0
+    assert torch.equal(gather_index[0, 1 : selected.numel() + 1], selected + 1)
+    assert compact_valid[0, : selected.numel() + 1].all()
+
+    mapped = gather_index.float().unsqueeze(-1).expand(-1, -1, 4)
+    _, entity = model._scatter_compact_entities(mapped, gather_index, compact_valid)
+    torch.testing.assert_close(
+        entity[0, selected, 0],
+        gather_index[0, 1 : selected.numel() + 1].float(),
+    )
 
 
 def test_full_deck_and_tag_capacity_is_finite() -> None:

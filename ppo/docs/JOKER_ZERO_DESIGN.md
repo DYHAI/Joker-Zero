@@ -48,9 +48,10 @@ The appended context includes:
 
 ### Entity observations
 
-Joker-Zero uses 90 Entity slots rather than 54 and 46 dynamic card features rather than 32.
-The added capacity covers eight simultaneous Voucher candidates and up to 48 hand cards without
-silently truncating a legal state.
+Joker-Zero uses a 115-slot capacity rather than 54 and 46 dynamic card features rather than 32.
+The capacity covers 48 hand cards plus the complete worst case of one shop Voucher and 32 held
+Voucher Tags. Active slots are compacted into fixed length buckets before the transformer trunk,
+so this lossless capacity does not force every update to pay for all 115 slots.
 
 Important dynamic card fields that are explicit in Joker-Zero include:
 
@@ -126,7 +127,9 @@ Joker-Zero adds or hardens:
 - capacity assertions instead of silent slot truncation;
 - a shared Rust source of truth for action and token offsets;
 - live/replay evaluators using the same strict checkpoint loader as training;
-- eight Voucher slots/actions, 48 hand slots, and a 1,445-action space;
+- 33 Voucher slots/actions, 48 hand slots, and a 1,470-action space;
+- active-token compaction into `16/32/48/64/80/96/116` buckets with fixed-slot scatter for
+  pointer and ordering heads;
 - full public deck and Tag-set preservation;
 - hidden deck/RNG resampling tests that require byte-identical observations;
 - three consecutive full regression runs before formal training.
@@ -135,12 +138,13 @@ Joker-Zero adds or hardens:
 
 Production-shape tuning selected:
 
-- microbatch 1024 was selected for the 90-token sequence;
+- microbatch 896 is used for the 116-token worst-case bucket;
 - fixed Muon/Adam LR `2e-3 / 1e-3` through every stage;
 - tactical/macro entropy `0.003 / 0.004`;
 - target KL `0.025`;
 - PPO 2 epochs, minibatch 8,192;
 - 160 environments, 250 rollout steps, 40,000 decisions/update.
 
-The selected configuration completed a 1.28M-decision boundary regression without OOM, NaN,
-capacity failure, or action-schema mismatch. See `SIX_TRANSFORMER_TUNING_20261210.md`.
+The previous v7 configuration completed a 1.28M-decision boundary regression before exposing a
+shop with more than eight Voucher candidates. The v8 capacity and safe restart are documented in
+`SIX_TRANSFORMER_TUNING_20261210.md`.

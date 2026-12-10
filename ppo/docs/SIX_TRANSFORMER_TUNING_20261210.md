@@ -101,19 +101,20 @@ choice, not a claim that larger learning rates are universally better.
 
 - Environments / threads: `160 / 16`
 - Rollout / update: `250 x 160 = 40,000 decisions`
-- PPO epochs / minibatch / microbatch: `2 / 8192 / 1024`
+- PPO epochs / minibatch / microbatch: `2 / 8192 / 896`
 - Muon / Adam LR, fixed through every curriculum stage: `2e-3 / 1e-3`
 - Entropy tactical / macro: `0.003 / 0.004`
 - Target KL: `0.025`
 - Clip epsilon / max grad norm: `0.2 / 1.0`
 - EMA decay: `0.995`
-- Entity slots: `90`
-- Action space: `1445`
+- Fixed entity capacity: `115`
+- Action space: `1470`
+- Token packing: active tokens into `16/32/48/64/80/96/116` buckets
 
 Later-stage entropy, target KL, and the 300M-stage boundaries remain those in the curriculum
 preset. Learning rate is intentionally fixed through all stages.
 
-## Hand-48 / 90-token v7 benchmark
+## Historical Hand-48 / 90-token v7 benchmark
 
 The engine produced legal states above 24 hand cards. Lossless fixed-capacity encoding was expanded
 to 48 hand slots, producing 90 entity tokens and 1,445 actions.
@@ -126,8 +127,31 @@ to 48 hand slots, producing 90 entity tokens and 1,445 actions.
 | 1024 | 12.40 GiB | 12.45 GiB | 3,400 states/s |
 | 1280 | OOM | OOM | OOM |
 
-Chosen value: **1024**. It matches 8,192 exactly, avoids a tail microbatch shape, reaches the
-measured throughput plateau, and leaves roughly 3 GiB of VRAM for training-side allocations.
+The historical v7 choice was **1024**. It matched 8,192 exactly and reached that earlier
+workload's throughput plateau. It was superseded by the v8 token-bucket and Voucher audit below.
+
+## Voucher-32 / dynamic-token v8 rebuild
+
+The first v7 run stopped at 2.88M decisions because the shop contained more than eight Voucher
+candidates. Held Tags already support 32 ordered entries, so the complete bound is one base shop
+Voucher plus 32 Voucher Tags. The v8 action and entity contracts therefore use 33 Voucher
+slots/actions, 115 fixed entity slots, and 1,470 actions. Parameter count remains 8,290,072
+because Voucher and other pointer heads score token embeddings rather than owning one output
+weight per slot.
+
+Token packing removes inactive slots before the Transformer trunk and uses fixed length buckets:
+
+| Active tokens | Packed bucket | Microbatch | Peak allocated | Peak reserved | One-PPO-microbatch rate |
+| ---: | ---: | ---: | ---: | ---: | ---: |
+| 49 | 64 | 1,024 | 9.30 GiB | 9.46 GiB | 2,621 states/s |
+| 116 | 116 | 896 | 14.10 GiB | 14.14 GiB | 1,020 states/s |
+
+The worst-case 116-token bucket is the production memory constraint, so the formal microbatch is
+896. Smaller buckets remain capable of larger microbatches, but a single fixed value avoids
+OOM-dependent training behavior and keeps PPO optimization deterministic across updates.
+
+The v8 run starts from scratch in `Six_Tranformer_Rep-v8-20261210`; metrics and checkpoints from
+the failed v7 run are retained for diagnosis but are not reused as training state.
 
 ## Post-training audit fixes
 

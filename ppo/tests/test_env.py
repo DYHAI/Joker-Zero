@@ -32,9 +32,11 @@ from prnt.env import (
     NUM_DECK_TOKENS,
     NUM_HELD_TAG_FEATURES,
     NUM_SUBSETS,
+    TOKEN_LENGTH_BUCKETS,
     FastBalatroVecEnv,
     load_content_table,
     load_subset_table,
+    token_length_bucket,
 )
 from prnt.seeds import DEV_500
 
@@ -216,6 +218,17 @@ def test_parallel_rollout_stress_no_nans_or_deadlocks() -> None:
         assert np.all(np.isfinite(batch.tok_feats))
         assert np.all(np.isfinite(batch.play_previews))
         assert np.all(np.isfinite(batch.rewards))
+
+
+def test_token_bucket_boundaries_include_the_global_token() -> None:
+    assert TOKEN_LENGTH_BUCKETS == (16, 32, 48, 64, 80, 96, 116)
+    assert token_length_bucket(0) == 16
+    assert token_length_bucket(15) == 16
+    assert token_length_bucket(16) == 32
+    assert token_length_bucket(47) == 48
+    assert token_length_bucket(48) == 64
+    assert token_length_bucket(95) == 96
+    assert token_length_bucket(96) == 116
 
 
 def test_target_select_monotonic_add_only_and_no_cancel_loop() -> None:

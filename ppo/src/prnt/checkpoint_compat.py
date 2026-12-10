@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+from copy import deepcopy
 from dataclasses import asdict
 from typing import Any
 
@@ -9,6 +10,48 @@ from prnt.llm6_arch.model import LLMStableLoopNet
 from prnt.loop_model import LoopBalatroEntityNet, LoopConfig
 from prnt.model import BalatroEntityNet, ModelConfig
 from prnt.Six_Tranformer_Rep.model import SixTransformerRepNet
+
+
+def experiment_metadata_compatible(saved: Any, expected: dict[str, Any]) -> bool:
+    """Accept the audited v7 -> v8 Voucher-capacity expansion."""
+    if saved == expected:
+        return True
+    if not isinstance(saved, dict):
+        return False
+    saved_schema = saved.get("observation_schema")
+    expected_schema = expected.get("observation_schema")
+    if not isinstance(saved_schema, dict) or not isinstance(expected_schema, dict):
+        return False
+    if (
+        saved.get("implementation_revision") != 3
+        or expected.get("implementation_revision") != 4
+        or saved_schema.get("version") != 7
+        or expected_schema.get("version") != 8
+        or saved_schema.get("action_dim") != 1445
+        or expected_schema.get("action_dim") != 1470
+    ):
+        return False
+
+    expected_layout = expected_schema.get("token_layout")
+    saved_layout = saved_schema.get("token_layout")
+    if not isinstance(expected_layout, dict) or not isinstance(saved_layout, dict):
+        return False
+    old_layout = deepcopy(expected_layout)
+    old_layout["voucher"] = [72, 8]
+    old_layout["booster"] = [80, 4]
+    old_layout["pack"] = [84, 6]
+    if saved_layout != old_layout:
+        return False
+
+    normalized = deepcopy(saved)
+    normalized["implementation_revision"] = expected["implementation_revision"]
+    normalized_schema = normalized["observation_schema"]
+    normalized_schema["version"] = expected_schema["version"]
+    normalized_schema["action_dim"] = expected_schema["action_dim"]
+    normalized_schema["token_layout"] = deepcopy(expected_layout)
+    if "token_packing" in expected_schema:
+        normalized_schema["token_packing"] = deepcopy(expected_schema["token_packing"])
+    return normalized == expected
 
 
 def create_policy_from_checkpoint(
@@ -129,6 +172,9 @@ def _validate_experiment_metadata(
             f"Checkpoint model_class mismatch: saved={top_level_class!r}, "
             f"expected={expected_class!r}"
         )
+
+    if experiment_metadata_compatible(saved, expected):
+        return
 
     for field, expected_value in expected.items():
         # model_config is validated separately; the CPU copy intentionally differs in BF16.

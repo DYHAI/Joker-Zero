@@ -26,7 +26,8 @@ does not claim to reproduce PRNT's published benchmark results.
   producing ten effective block applications without duplicating core parameters.
 - **Expanded observation:** the legacy 272-value core is extended to 1,315 values, with a
   128-record public deck set and 32 ordered Tag records.
-- **Richer Entity state:** 90 slots and 46 dynamic features per entity; Perishable, dynamic
+- **Richer Entity state:** a lossless 115-slot contract and 46 dynamic features per entity,
+  compacted into fixed active-token buckets; Perishable, dynamic
   ability tables, To Do List targets, anti-boss history, and exact play previews are explicit.
 - **Structured fusion:** dedicated deck-set, Blind-slot, ordered-Tag, Stake/Deck/Boss/context
   embeddings and FiLM conditioning replace a single flatten-and-project representation.
@@ -34,7 +35,7 @@ does not claim to reproduce PRNT's published benchmark results.
   randomization, synergy, targeting, and Perishable urgency.
 - **All-deck curriculum:** all 15 decks advance through an eight-stage 300M-decision curriculum,
   ending with a 90/10 Gold-to-earlier-stake mix.
-- **Measured tuning and reliability:** production microbatch benchmarking selected 1,024;
+- **Measured tuning and reliability:** production microbatch is 896 for the 116-token worst case;
   Muon/Adam LR is fixed at `2e-3 / 1e-3` through every stage; schema checks, capacity
   assertions, atomic saves, and strict live/eval loaders are used for reproducible training.
 - **Post-audit fixes:** Joker-order bias follows the 24-card token layout dynamically, Muon is
@@ -43,18 +44,18 @@ does not claim to reproduce PRNT's published benchmark results.
 
 ## Model architecture
 
-The diagrams below are generated from the v7 model implementation and observation schema. They
-show the 90-token entity stream, structured global and run-condition encodings, exact play
+The diagrams below are generated from the v8 model implementation and observation schema. They
+show the 115-slot entity contract, active-token bucket packing, structured global and run-condition encodings, exact play
 previews, the `1 prelude + 4 shared core blocks x 2 loops + 1 coda` transformer, and the separate
 tactical and macro critic heads.
 
 ### English
 
-![Joker-Zero v7 English architecture diagram](ppo/docs/assets/six_transformer_v7_architecture.png)
+![Joker-Zero v8 English architecture diagram](ppo/docs/assets/six_transformer_v8_architecture.png)
 
 ### 中文版
 
-![Joker-Zero v7 中文模型结构图](ppo/docs/assets/six_transformer_v7_architecture_zh.png)
+![Joker-Zero v8 中文模型结构图](ppo/docs/assets/six_transformer_v8_architecture_zh.png)
 
 The full design comparison is in
 [`ppo/docs/JOKER_ZERO_DESIGN.md`](ppo/docs/JOKER_ZERO_DESIGN.md).
@@ -66,9 +67,10 @@ The full design comparison is in
 - `d_model=256`, `n_heads=4`, `d_ff=672`, `d_subset=64`.
 - 8,290,072 parameters.
 - 1,315 global context values, including a 128-card public deck set and 32 ordered Tag records.
-- 90 entity slots with 46 dynamic card features each.
+- 115 fixed entity slots with 46 dynamic card features each, actively compacted into
+  `16/32/48/64/80/96/116` buckets.
 - 637 x 16 exact legal-play score previews.
-- 1,445 semantic actions.
+- 1,470 semantic actions, including 33 lossless Voucher candidates.
 - Two-timescale SMDP PPO with Muon/AdamW and EMA checkpoint selection.
 
 The representation contract is documented in
@@ -142,7 +144,7 @@ The exact 300M-decision curriculum used by the current run is:
    GAE cuts and bootstraps at each macro boundary.
 4. **PPO update:** advantages are standardized separately for tactical and macro decisions.
    PPO runs for two epochs with minibatch 8,192 and gradient accumulation in microbatches of
-   1,024. Clipping, target-KL early stopping, entropy regularization, value loss, and gradient
+   896. Clipping, target-KL early stopping, entropy regularization, value loss, and gradient
    clipping are applied exactly as recorded in the curriculum.
 5. **Optimization:** Muon updates hidden 2D Transformer matrices; AdamW updates embeddings,
    norms, FiLM adapters, relation biases, and policy/value heads. EMA tracks the evaluated
@@ -157,15 +159,15 @@ The exact 300M-decision curriculum used by the current run is:
    and trains to its global step boundary at the same fixed learning rate. Gold uses a reset
    sampler of 90% Gold and 10% uniformly replayed earlier stakes.
 
-The currently active formal run is `Six_Tranformer_Rep-v7-20261210`. Its exact generated
+The currently active formal run is `Six_Tranformer_Rep-v8-20261210`. Its exact generated
 configuration is committed in [`training/curriculum_config.json`](training/curriculum_config.json),
 and launch/progress notes are in [`training/STATUS.md`](training/STATUS.md).
 
 ## Reproduce
 
 Requirements: Python 3.12, Rust 1.88+, `uv`, Git, a C/C++ linker toolchain, network access for the
-first dependency build, at least 32 GB RAM, and roughly 30 GB free disk. The default v7 microbatch
-uses about 13.4 GiB of VRAM, so a 16 GB NVIDIA GPU is required; an 8 GB GPU needs a smaller
+first dependency build, at least 32 GB RAM, and roughly 30 GB free disk. The v8 worst-case bucket
+peaks near 14.1 GiB of VRAM at microbatch 896, so a 16 GB NVIDIA GPU is required; an 8 GB GPU needs a smaller
 microbatch and a new memory/throughput benchmark.
 
 ```bash
@@ -180,7 +182,7 @@ Start the 300M-step curriculum:
 ./training/run.sh
 ```
 
-The script creates `training/runs/Six_Tranformer_Rep-v7-20261210`. Checkpoints, run logs, and
+The script creates `training/runs/Six_Tranformer_Rep-v8-20261210`. Checkpoints, run logs, and
 evaluation output are intentionally excluded from Git and should be published separately.
 
 ## Evaluate
@@ -227,15 +229,15 @@ benchmark 结果。
   两次，共产生 10 次有效 block application，同时不复制核心参数。
 - **扩展观测：** 在 272 维兼容核心上扩展到 1,315 维，并加入 128 条公开牌组记录和 32 个有序
   Tag 记录。
-- **更丰富的实体状态：** 90 个实体槽、每槽 46 个动态特征；显式表示 Perishable、动态 ability、
-  To Do List 目标、Pillar 历史出牌和精确出牌预览。
+- **更丰富的实体状态：** 无损 115 槽契约、每槽 46 个动态特征，并在主干前压缩为固定有效
+  Token 桶；显式表示 Perishable、动态 ability、To Do List 目标、Pillar 历史出牌和精确出牌预览。
 - **结构化融合：** 使用独立的 deck-set、Blind-slot、有序 Tag、Stake/Deck/Boss/context
   embedding 和 FiLM，而不是单一 flatten-and-project 表示。
 - **语义效果：** 使用 28 个 effect 维度表达计分、经济、复制、修改、随机性、联动、目标选择
   和 Perishable 紧急度。
 - **全牌组课程：** 15 个牌组共同通过 8 阶段、3 亿决策课程，最后以 90% Gold + 10% 早期 Stake
   的混合继续训练。
-- **实测调参与可靠性：** 生产形状测试选择 microbatch 1024；全部阶段固定使用
+- **实测调参与可靠性：** 116 Token 最坏情况下使用 microbatch 896；全部阶段固定使用
   `2e-3 / 1e-3`（Muon / Adam）；使用 schema 校验、容量断言、原子保存和统一的严格评估/直播
   加载器保证可复现性。
 - **审计修复：** Joker 顺序偏置会随 24 手牌 token 布局动态定位；Muon 只接收隐藏 block
@@ -250,9 +252,10 @@ benchmark 结果。
 - `d_model=256`、`n_heads=4`、`d_ff=672`、`d_subset=64`。
 - 8,290,072 个参数。
 - 1,315 维全局上下文，包括 128 张公开 deck set 和 32 个有序 Tag。
-- 90 个实体槽，每槽 46 个动态卡牌特征。
+- 115 个固定实体槽，每槽 46 个动态卡牌特征，有效 Token 压缩到
+  `16/32/48/64/80/96/116` 长度桶。
 - 637 × 16 维合法出牌精确分数预览。
-- 1,445 个语义动作。
+- 1,470 个语义动作，其中包含 33 个无损 Voucher 候选。
 - Two-timescale SMDP PPO、Muon/AdamW 和 EMA checkpoint 选择。
 
 表征契约见
@@ -322,7 +325,7 @@ benchmark 结果。
    value head 和 GAE trace。Macro GAE 跨过中间 tactical 步；Tactical GAE 在 macro 边界切断
    并 bootstrap。
 4. **PPO 更新：** tactical 与 macro advantage 分别标准化。PPO 训练 2 epochs，minibatch 为
-   8,192，并用 1,024 microbatch 做梯度累积；同时应用 clipping、target-KL 提前停止、
+   8,192，并用 896 microbatch 做梯度累积；同时应用 clipping、target-KL 提前停止、
    entropy、value loss 和 gradient clipping。
 5. **优化器：** Muon 更新 Transformer 隐藏二维矩阵；AdamW 更新 embedding、norm、FiLM
    adapter、relation bias 和 policy/value heads。EMA 保存用于评估和选模的平滑策略。
@@ -334,14 +337,14 @@ benchmark 结果。
 8. **阶段切换：** 每个阶段只从上一阶段 `latest.pt` 继续，并训练到自己的全局 step 边界。
    学习率全程固定；Gold reset 采样为 90% Gold + 10% 均匀重放的早期 Stake。
 
-当前正式运行名为 `Six_Tranformer_Rep-v7-20261210`。完整生成配置已提交到
+当前正式运行名为 `Six_Tranformer_Rep-v8-20261210`。完整生成配置已提交到
 [`training/curriculum_config.json`](training/curriculum_config.json)，启动和进度记录见
 [`training/STATUS.md`](training/STATUS.md)。
 
 ## 复现
 
 要求：Python 3.12、Rust 1.88+、`uv`、Git、C/C++ 链接工具链，首次构建依赖时需要网络访问；
-建议至少 32 GB 内存和约 30 GB 可用磁盘。v7 默认 microbatch 1024 已占用约 13.4 GiB 显存，
+建议至少 32 GB 内存和约 30 GB 可用磁盘。v8 最坏 116 Token 桶在 microbatch 896 下约占用 14.1 GiB 显存，
 因此需要 16 GB NVIDIA GPU；8 GB GPU 必须降低 microbatch 并重新测试显存和吞吐。
 
 ```bash
@@ -356,7 +359,7 @@ uv run pytest -q
 ./training/run.sh
 ```
 
-脚本会创建 `training/runs/Six_Tranformer_Rep-v7-20261210`。checkpoint、运行日志和评估输出
+脚本会创建 `training/runs/Six_Tranformer_Rep-v8-20261210`。checkpoint、运行日志和评估输出
 不进入 Git，应单独发布。
 
 ## 评估

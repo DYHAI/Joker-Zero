@@ -14,6 +14,7 @@ from __future__ import annotations
 import argparse
 import json
 import os
+import shutil
 import signal
 import time
 import uuid
@@ -27,6 +28,7 @@ import torch
 import torch.nn.functional as F
 
 from prnt.boss_practice import BossPracticeBuffer, value_to_win_prob
+from prnt.checkpoint_compat import experiment_metadata_compatible
 from prnt.diagnostics import (
     BLIND_NAMES,
     distribution_metrics,
@@ -42,6 +44,7 @@ from prnt.env import (
     D_TOKEN,
     MAX_TOKENS,
     NUM_SUBSETS,
+    TOKEN_LENGTH_BUCKETS,
     FastBalatroVecEnv,
 )
 from prnt.evaluate import evaluate_model
@@ -148,13 +151,14 @@ def _validate_resume_metadata(
                 "Resume checkpoint is missing experiment_config required by "
                 f"{type(raw_model).__name__}"
             )
-        for field, expected_value in expected_experiment.items():
-            if saved_experiment.get(field) != expected_value:
-                raise ValueError(
-                    "Resume checkpoint experiment_config mismatch at "
-                    f"{field!r}: saved={saved_experiment.get(field)!r}, "
-                    f"expected={expected_value!r}"
-                )
+        if not experiment_metadata_compatible(saved_experiment, expected_experiment):
+            for field, expected_value in expected_experiment.items():
+                if saved_experiment.get(field) != expected_value:
+                    raise ValueError(
+                        "Resume checkpoint experiment_config mismatch at "
+                        f"{field!r}: saved={saved_experiment.get(field)!r}, "
+                        f"expected={expected_value!r}"
+                    )
     elif saved_experiment not in (None, {}):
         raise ValueError(
             "Resume checkpoint experiment_config describes a different model class: "
@@ -202,6 +206,39 @@ def _atomic_torch_save(payload: dict[str, Any], path: Path) -> None:
                 os.close(directory_fd)
     finally:
         temporary.unlink(missing_ok=True)
+
+
+def _truncate_jsonl_to_step(path: Path, max_step: int) -> None:
+    """Drop post-checkpoint metrics after resuming, preserving the original in a backup."""
+    try:
+        lines = path.read_text(encoding="utf-8").splitlines()
+    except OSError:
+        return
+    kept: list[str] = []
+    seen: set[tuple[Any, Any]] = set()
+    for line in lines:
+        try:
+            row = json.loads(line)
+        except ValueError:
+            continue
+        if not isinstance(row, dict):
+            continue
+        step = row.get("step")
+        if isinstance(step, bool) or not isinstance(step, (int, float)) or step > max_step:
+            continue
+        key = (row.get("step"), row.get("update"))
+        if key in seen:
+            continue
+        seen.add(key)
+        kept.append(line)
+    if len(kept) == len(lines) and all(line in kept for line in lines):
+        return
+    backup = path.with_name(f"{path.stem}.before-step-{max_step:012d}{path.suffix}")
+    if not backup.exists():
+        shutil.copy2(path, backup)
+    temporary = path.with_name(f".{path.name}.{os.getpid()}.{uuid.uuid4().hex}.tmp")
+    temporary.write_text("".join(line + "\n" for line in kept), encoding="utf-8")
+    temporary.replace(path)
 
 
 class RolloutBuffer:
@@ -539,6 +576,18 @@ def train(
             pg["lr"] = cfg.lr_adam * lr_scale
         ema.num_updates = int(ckpt.get("ema_updates", update_idx))
 
+    if cfg.compile:
+        # Token packing selects one of a small fixed set of bucket lengths. Capturing the scalar
+        # avoids an eager graph break, while the raised cache limit accommodates every bucket.
+        torch._dynamo.config.capture_scalar_outputs = True
+        torch._dynamo.config.cache_size_limit = max(
+            torch._dynamo.config.cache_size_limit,
+            32,
+        )
+        torch._dynamo.config.accumulated_cache_size_limit = max(
+            torch._dynamo.config.accumulated_cache_size_limit,
+            256,
+        )
     model: Any = torch.compile(raw_model) if cfg.compile else raw_model
 
     n_params = sum(p.numel() for p in raw_model.parameters())
@@ -578,6 +627,9 @@ def train(
     prev_phase = np.argmax(batch.global_feats[:, :7], axis=1).astype(np.int8)
     metrics_path = run_dir / "metrics.jsonl"
     diagnostics_path = run_dir / "diagnostics.jsonl"
+    if cfg.resume:
+        _truncate_jsonl_to_step(metrics_path, global_step)
+        _truncate_jsonl_to_step(diagnostics_path, global_step)
     steps_per_update = cfg.num_envs * cfg.rollout_steps
     last_metrics: dict[str, float] = {}
     episode_records: list[dict[str, Any]] = []
@@ -826,6 +878,31 @@ def train(
             return_np = returns.numpy()
             phase_np = np.argmax(buf.global_feats[..., :7].numpy(), axis=-1)
             boss_np = buf.global_feats[..., 13].numpy() > 0.5
+            token_lengths = buf.tok_valid.sum(dim=-1).long() + 1
+            boundary_tensor = torch.tensor(TOKEN_LENGTH_BUCKETS, dtype=torch.int64)
+            token_bucket_indices = torch.bucketize(token_lengths, boundary_tensor)
+            token_bucket_lengths = boundary_tensor[token_bucket_indices]
+            token_histogram = torch.bincount(
+                token_bucket_indices.flatten(),
+                minlength=len(TOKEN_LENGTH_BUCKETS),
+            )
+            token_packing_metrics = {
+                "token_active_mean": float(token_lengths.float().mean()),
+                "token_active_p95": float(torch.quantile(token_lengths.float(), 0.95)),
+                "token_active_max": float(token_lengths.max()),
+                "token_bucket_mean": float(token_bucket_lengths.float().mean()),
+                "token_bucket_max": float(token_bucket_lengths.max()),
+            }
+            token_packing_metrics.update(
+                {
+                    f"token_bucket_{bucket}_count": float(count)
+                    for bucket, count in zip(
+                        TOKEN_LENGTH_BUCKETS,
+                        token_histogram.tolist(),
+                        strict=True,
+                    )
+                }
+            )
             predicted_value_np = np.where(
                 macro_np,
                 buf.v_mac.numpy(),
@@ -938,6 +1015,7 @@ def train(
                 "sps": float(sps),
                 "t_roll": float(t_roll),
                 "t_upd": float(t_upd),
+                **token_packing_metrics,
                 "ep_count": float(len(ep_wins)),
                 "train_win_rate": float(np.mean(ep_wins)) if ep_wins else 0.0,
                 "train_mean_ante": float(np.mean(ep_antes)) if ep_antes else 0.0,

@@ -11,20 +11,21 @@
 > (`b_blue`)** through White, Red, Green, Black, Blue, Purple, Orange, and Gold Stakes. Use GitHub Releases for the
 > exact `.pt` checkpoint that pairs with the Mac live setup.
 
-## Six Transformer v7 architecture
+## Six Transformer v8 architecture
 
-The diagrams below are generated from the v7 model implementation and observation schema. They
-show the 90-token entity stream, structured global and run-condition encodings, exact play
+The diagrams below are generated from the v8 model implementation and observation schema. They
+show the 115-slot entity contract with active-token bucket packing, structured global and
+run-condition encodings, exact play
 previews, the `1 prelude + 4 shared core blocks x 2 loops + 1 coda` transformer, and the separate
 tactical and macro critic heads.
 
 ### English
 
-![Joker-Zero v7 English architecture diagram](docs/assets/six_transformer_v7_architecture.png)
+![Joker-Zero v8 English architecture diagram](docs/assets/six_transformer_v8_architecture.png)
 
 ### 中文版
 
-![Joker-Zero v7 中文模型结构图](docs/assets/six_transformer_v7_architecture_zh.png)
+![Joker-Zero v8 中文模型结构图](docs/assets/six_transformer_v8_architecture_zh.png)
 
 ## BalatroAI Blue Deck checkpoints
 
@@ -181,7 +182,8 @@ You need [uv](https://docs.astral.sh/uv/), Rust 1.88 or newer, Python 3.12, Git,
 C/C++ linker toolchain such as `build-essential`. The first `uv sync` needs network access to PyPI
 and the pinned `jackdaw-balatro` GitHub dependency.
 
-The default v7 microbatch 1024 requires a 16 GB NVIDIA GPU (about 13.4 GiB is already in use) and
+The default v8 microbatch 896 requires a 16 GB NVIDIA GPU (the worst-case 116-token bucket peaks
+near 14.1 GiB) and
 at least 32 GB system RAM. Reserve roughly 30 GB of disk for the environment, build files,
 checkpoints, and logs. On an 8 GB GPU, reduce the microbatch and re-benchmark before training.
 
@@ -196,7 +198,7 @@ uv run pytest  # runs the tests (about 20 seconds)
 
 ```bash
 uv run python -m prnt.Six_Tranformer_Rep.curriculum \
-  --run-dir runs/Six_Tranformer_Rep-v7-20261210
+  --run-dir runs/Six_Tranformer_Rep-v8-20261210
 ```
 
 This starts the formal from-scratch curriculum: all 15 decks progress through White, Red, Green,
@@ -206,7 +208,7 @@ rates `2e-3 / 1e-3`; saved-state late-Ante replay and Boss Practice are disabled
 ### Evaluate
 
 ```bash
-uv run python scripts/eval_matrix.py runs/Six_Tranformer_Rep-v7-20261210/latest.pt --no-ema \
+uv run python scripts/eval_matrix.py runs/Six_Tranformer_Rep-v8-20261210/latest.pt --no-ema \
   --split final --stake-seeds 0 --deck-seeds 100 --gold-deck-seeds 200
 ```
 

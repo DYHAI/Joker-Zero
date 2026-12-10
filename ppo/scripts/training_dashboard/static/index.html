@@ -69,6 +69,15 @@
         <div id="modelDetail" class="card-note">6-layer Entity Transformer</div>
       </article>
 
+      <article class="summary-card token-card">
+        <div class="card-topline">
+          <span class="card-label">Token 打包</span>
+          <span id="tokenBucketChip" class="quiet-chip">动态</span>
+        </div>
+        <div id="tokenBucket" class="hero-metric">—</div>
+        <div id="tokenDetail" class="card-note">等待有效 Token 数据</div>
+      </article>
+
       <article class="summary-card">
         <div class="card-topline">
           <span class="card-label">训练速度</span>
@@ -191,6 +200,25 @@
           </div>
           <div class="chart-frame">
             <svg id="rndChart" class="line-chart" role="img" aria-label="平均击败 Blind 数随训练步数变化"></svg>
+            <div class="chart-tooltip" hidden></div>
+          </div>
+        </article>
+
+        <article class="chart-card">
+          <div class="chart-heading">
+            <div>
+              <span class="chart-kicker">PACKING</span>
+              <h3>有效 Token 均值</h3>
+            </div>
+            <strong id="tokenChartValue" class="chart-value">—</strong>
+          </div>
+          <p id="tokenChartNote" class="chart-note">等待 Token 分桶数据</p>
+          <div class="chart-legend" aria-label="Token 图例">
+            <span><i class="legend-line mean"></i>有效 Token 均值</span>
+            <span><i class="legend-line bucket"></i>使用桶</span>
+          </div>
+          <div class="chart-frame">
+            <svg id="tokenChart" class="line-chart" role="img" aria-label="有效 Token 均值与使用桶随全局步数变化"></svg>
             <div class="chart-tooltip" hidden></div>
           </div>
         </article>

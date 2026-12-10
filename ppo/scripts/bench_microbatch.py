@@ -20,9 +20,18 @@ def main() -> None:
     parser = argparse.ArgumentParser(description=__doc__)
     parser.add_argument("--microbatch", type=int, required=True)
     parser.add_argument("--compile", action="store_true")
+    parser.add_argument("--full-tokens", action="store_true")
+    parser.add_argument("--fixed-tokens", action="store_true")
+    parser.add_argument("--token-bucket", type=int)
     args = parser.parse_args()
 
     device = torch.device("cuda")
+    if args.compile:
+        torch._dynamo.config.capture_scalar_outputs = True
+        torch._dynamo.config.cache_size_limit = max(
+            torch._dynamo.config.cache_size_limit,
+            32,
+        )
     torch.manual_seed(20261210)
     torch.cuda.empty_cache()
     torch.cuda.reset_peak_memory_stats()
@@ -36,7 +45,11 @@ def main() -> None:
         value_min=-0.5,
         value_max=8.2,
     )
-    raw_model = SixTransformerRepNet(model_config).to(device)
+    raw_model = SixTransformerRepNet(
+        model_config,
+        dynamic_tokens=not args.fixed_tokens,
+        token_bucket_override=args.token_bucket,
+    ).to(device)
     opt_muon, opt_adam = build_muon_adamw_optimizers(
         raw_model, lr_muon=2.0e-3, lr_adam=1.0e-3
     )
@@ -46,10 +59,11 @@ def main() -> None:
     mb = args.microbatch
     buffer = RolloutBuffer(1, mb, pin_memory=True)
     buffer.global_feats[0, :, 0] = 1.0
-    buffer.tok_valid[0, :, :MAX_HAND_TOKENS] = True
-    buffer.tok_kind[0, :, :MAX_HAND_TOKENS] = 1
-    buffer.tok_center[0, :, :MAX_HAND_TOKENS] = 1
-    buffer.tok_slot[0, :, :MAX_HAND_TOKENS] = 0
+    token_count = MAX_TOKENS if args.full_tokens else MAX_HAND_TOKENS
+    buffer.tok_valid[0, :, :token_count] = True
+    buffer.tok_kind[0, :, :token_count] = 1
+    buffer.tok_center[0, :, :token_count] = 1
+    buffer.tok_slot[0, :, :token_count] = 0
     buffer.action_mask[0, :, :637] = True
     cfg = TrainConfig(
         minibatch_size=mb,
@@ -84,6 +98,9 @@ def main() -> None:
                 "peak_reserved_gib": torch.cuda.max_memory_reserved() / 1024**3,
                 "params": sum(p.numel() for p in raw_model.parameters()),
                 "max_tokens": MAX_TOKENS,
+                "active_tokens": token_count + 1,
+                "dynamic_tokens": not args.fixed_tokens,
+                "token_bucket_override": args.token_bucket,
                 "action_dim": ACTION_DIM,
                 "stats": stats,
             },

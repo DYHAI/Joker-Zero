@@ -249,12 +249,14 @@ pub const D_CONTENT: usize = 32;
 /// Number of Balatro center catalog entries (plus 1 for pad/unknown at index 0).
 pub const CONTENT_ROWS: usize = NUM_CENTERS + 1;
 
-// Fixed token zone slices inside MAX_TOKENS = 66.
+// Fixed token zone slices inside MAX_TOKENS = 115.
 pub const MAX_HAND_TOKENS: usize = 48;
 pub const MAX_JOKER_TOKENS: usize = 12;
 pub const MAX_CONSUMABLE_TOKENS: usize = 6;
 pub const MAX_SHOP_CARD_TOKENS: usize = 6;
-pub const MAX_VOUCHER_TOKENS: usize = 8;
+// A shop starts with one voucher; every held Voucher Tag can add another. The ordered held-tag
+// observation supports NUM_HELD_TAG_FEATURES entries, so 33 is the complete lossless bound.
+pub const MAX_VOUCHER_TOKENS: usize = NUM_HELD_TAG_FEATURES + 1;
 pub const MAX_BOOSTER_TOKENS: usize = 4;
 pub const MAX_PACK_TOKENS: usize = 6;
 
@@ -263,9 +265,9 @@ pub const TOK_JOKER_START: usize = TOK_HAND_START + MAX_HAND_TOKENS; // 48
 pub const TOK_CONSUMABLE_START: usize = TOK_JOKER_START + MAX_JOKER_TOKENS; // 60
 pub const TOK_SHOP_CARD_START: usize = TOK_CONSUMABLE_START + MAX_CONSUMABLE_TOKENS; // 66
 pub const TOK_VOUCHER_START: usize = TOK_SHOP_CARD_START + MAX_SHOP_CARD_TOKENS; // 72
-pub const TOK_BOOSTER_START: usize = TOK_VOUCHER_START + MAX_VOUCHER_TOKENS; // 80
-pub const TOK_PACK_START: usize = TOK_BOOSTER_START + MAX_BOOSTER_TOKENS; // 84
-pub const MAX_TOKENS: usize = TOK_PACK_START + MAX_PACK_TOKENS; // 90
+pub const TOK_BOOSTER_START: usize = TOK_VOUCHER_START + MAX_VOUCHER_TOKENS; // 105
+pub const TOK_PACK_START: usize = TOK_BOOSTER_START + MAX_BOOSTER_TOKENS; // 109
+pub const MAX_TOKENS: usize = TOK_PACK_START + MAX_PACK_TOKENS; // 115
 
 // Token kind IDs.
 pub const KIND_PAD: i16 = 0;
@@ -277,7 +279,7 @@ pub const KIND_VOUCHER: i16 = 5;
 pub const KIND_BOOSTER: i16 = 6;
 pub const KIND_PACK_CARD: i16 = 7;
 
-// Fixed semantic action space offsets (total = 1445).
+// Fixed semantic action space offsets (total = 1470).
 pub const ACT_PLAY_START: usize = 0;
 pub const ACT_DISCARD_START: usize = ACT_PLAY_START + NUM_SUBSETS; // 637
 
@@ -293,29 +295,29 @@ pub const ACT_SKIP_PACK: usize = ACT_META_START + 6; // 1280
 pub const ACT_SORT_HAND_RANK: usize = ACT_META_START + 7; // 1281
 pub const ACT_SORT_HAND_SUIT: usize = ACT_META_START + 8; // 1282
 
-// Shop / pack / inventory entity-targeted actions (54).
+// Shop / pack / inventory entity-targeted actions (79).
 pub const ACT_BUY_SHOP_START: usize = ACT_META_START + 9; // 1283 (+6)
 pub const ACT_BUY_AND_USE_START: usize = ACT_BUY_SHOP_START + MAX_SHOP_CARD_TOKENS; // 1289 (+6)
-pub const ACT_REDEEM_VOUCHER_START: usize = ACT_BUY_AND_USE_START + MAX_SHOP_CARD_TOKENS; // 1295 (+8)
-pub const ACT_OPEN_BOOSTER_START: usize = ACT_REDEEM_VOUCHER_START + MAX_VOUCHER_TOKENS; // 1303 (+4)
-pub const ACT_PICK_PACK_START: usize = ACT_OPEN_BOOSTER_START + MAX_BOOSTER_TOKENS; // 1307 (+6)
-pub const ACT_SELL_JOKER_START: usize = ACT_PICK_PACK_START + MAX_PACK_TOKENS; // 1313 (+12)
-pub const ACT_SELL_CONSUMABLE_START: usize = ACT_SELL_JOKER_START + MAX_JOKER_TOKENS; // 1325 (+6)
-pub const ACT_USE_CONSUMABLE_START: usize = ACT_SELL_CONSUMABLE_START + MAX_CONSUMABLE_TOKENS; // 1331 (+6)
+pub const ACT_REDEEM_VOUCHER_START: usize = ACT_BUY_AND_USE_START + MAX_SHOP_CARD_TOKENS; // 1295 (+33)
+pub const ACT_OPEN_BOOSTER_START: usize = ACT_REDEEM_VOUCHER_START + MAX_VOUCHER_TOKENS; // 1328 (+4)
+pub const ACT_PICK_PACK_START: usize = ACT_OPEN_BOOSTER_START + MAX_BOOSTER_TOKENS; // 1332 (+6)
+pub const ACT_SELL_JOKER_START: usize = ACT_PICK_PACK_START + MAX_PACK_TOKENS; // 1338 (+12)
+pub const ACT_SELL_CONSUMABLE_START: usize = ACT_SELL_JOKER_START + MAX_JOKER_TOKENS; // 1350 (+6)
+pub const ACT_USE_CONSUMABLE_START: usize = ACT_SELL_CONSUMABLE_START + MAX_CONSUMABLE_TOKENS; // 1356 (+6)
 
 // Pure-RL learned ordering actions (34): adjacent swaps cover all permutations.
-pub const ACT_SWAP_JOKER_RIGHT_START: usize = ACT_USE_CONSUMABLE_START + MAX_CONSUMABLE_TOKENS; // 1337 (+11)
-pub const ACT_SWAP_HAND_RIGHT_START: usize = ACT_SWAP_JOKER_RIGHT_START + (MAX_JOKER_TOKENS - 1); // 1348 (+47)
+pub const ACT_SWAP_JOKER_RIGHT_START: usize = ACT_USE_CONSUMABLE_START + MAX_CONSUMABLE_TOKENS; // 1362 (+11)
+pub const ACT_SWAP_HAND_RIGHT_START: usize = ACT_SWAP_JOKER_RIGHT_START + (MAX_JOKER_TOKENS - 1); // 1373 (+47)
 
 // Consumable / pack card-targeting sub-phase (48 targets + Confirm + Cancel).
-pub const ACT_TARGET_CARD_START: usize = ACT_SWAP_HAND_RIGHT_START + (MAX_HAND_TOKENS - 1); // 1395
-pub const ACT_CONFIRM_TARGET: usize = ACT_TARGET_CARD_START + MAX_HAND_TOKENS; // 1443
-pub const ACT_CANCEL_TARGET: usize = ACT_CONFIRM_TARGET + 1; // 1444
+pub const ACT_TARGET_CARD_START: usize = ACT_SWAP_HAND_RIGHT_START + (MAX_HAND_TOKENS - 1); // 1420
+pub const ACT_CONFIRM_TARGET: usize = ACT_TARGET_CARD_START + MAX_HAND_TOKENS; // 1468
+pub const ACT_CANCEL_TARGET: usize = ACT_CONFIRM_TARGET + 1; // 1469
 
-pub const ACTION_DIM: usize = ACT_CANCEL_TARGET + 1; // 1445
+pub const ACTION_DIM: usize = ACT_CANCEL_TARGET + 1; // 1470
 
-const _: () = assert!(MAX_TOKENS == 90);
-const _: () = assert!(ACTION_DIM == 1445);
+const _: () = assert!(MAX_TOKENS == 115);
+const _: () = assert!(ACTION_DIM == 1470);
 
 /// One canonical 1..=5 card subset within `0..HAND_WINDOW`.
 #[derive(Clone, Copy, Debug)]

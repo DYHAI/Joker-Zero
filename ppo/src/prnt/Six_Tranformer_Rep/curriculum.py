@@ -87,8 +87,8 @@ def stage_config(stage: int, run_dir: Path, *, seed: int) -> TrainConfig:
         stakes=stake_mixed_stakes(stage),
         total_steps=target_step,
         minibatch_size=8192,
-        # 1024 matches 8192's exact microbatch divisor and remains below measured VRAM limits.
-        microbatch_size=1024,
+        # The 116-token worst-case bucket peaks at 14.10 GiB with 896; 1024 OOMs.
+        microbatch_size=896,
         ppo_epochs=2,
         d_model=256,
         n_layers=6,

@@ -9,6 +9,7 @@ from types import ModuleType
 
 ROOT = Path(__file__).resolve().parents[1]
 SERVER_PATH = ROOT / "scripts" / "training_dashboard" / "server.py"
+DASHBOARD_STATIC = ROOT / "scripts" / "training_dashboard" / "static"
 
 
 def _load_dashboard_server() -> ModuleType:
@@ -64,6 +65,11 @@ def test_snapshot_keeps_global_history_and_uses_stage_local_progress(tmp_path: P
                 "train_mean_ante": 3.8,
                 "train_win_rate": 0.01,
                 "train_mean_rounds": 10.0,
+                "token_active_mean": 44.5,
+                "token_active_p95": 63.0,
+                "token_active_max": 70.0,
+                "token_bucket_mean": 62.0,
+                "token_bucket_max": 80.0,
             }
         ],
     )
@@ -78,6 +84,9 @@ def test_snapshot_keeps_global_history_and_uses_stage_local_progress(tmp_path: P
     assert snapshot["training"]["step"] == 10_040_000
     assert snapshot["training"]["update"] == 251
     assert snapshot["training"]["stage_update"] == 1
+    assert snapshot["training"]["token_active_mean"] == 44.5
+    assert snapshot["training"]["token_bucket_max"] == 80.0
+    assert snapshot["history"][-1]["token_bucket_mean"] == 62.0
     assert [row["step"] for row in snapshot["history"]] == [
         40_000,
         10_000_000,
@@ -128,3 +137,14 @@ def test_snapshot_switches_atomically_to_empty_new_stage(tmp_path: Path) -> None
     assert snapshot["training"]["step"] == 10_000_000
     assert snapshot["training"]["update"] == 250
     assert [row["stage_label"] for row in snapshot["history"]] == ["White"]
+
+
+def test_dashboard_static_includes_realtime_token_chart() -> None:
+    html = (DASHBOARD_STATIC / "index.html").read_text(encoding="utf-8")
+    javascript = (DASHBOARD_STATIC / "app.js").read_text(encoding="utf-8")
+    assert 'id="tokenChart"' in html
+    assert 'id="tokenChartValue"' in html
+    assert 'class="chart-legend"' in html
+    assert "token_active_mean" in javascript
+    assert "token_bucket_max" in javascript
+    assert "secondarySeries" in javascript

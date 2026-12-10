@@ -37,6 +37,7 @@ ACT_TARGET_CARD_START: int = _fast.ACT_TARGET_CARD_START
 ACT_CONFIRM_TARGET: int = _fast.ACT_CONFIRM_TARGET
 ACT_CANCEL_TARGET: int = _fast.ACT_CANCEL_TARGET
 MAX_TOKENS: int = _fast.MAX_TOKENS
+TOKEN_LENGTH_BUCKETS: tuple[int, ...] = (16, 32, 48, 64, 80, 96, MAX_TOKENS + 1)
 MAX_HAND_TOKENS: int = _fast.MAX_HAND_TOKENS
 MAX_JOKER_TOKENS: int = _fast.MAX_JOKER_TOKENS
 MAX_CONSUMABLE_TOKENS: int = _fast.MAX_CONSUMABLE_TOKENS
@@ -74,6 +75,15 @@ CARD_FEATURE_TO_DO_HAND: int = _fast.CARD_FEATURE_TO_DO_HAND
 CARD_FEATURE_PLAYED_THIS_ANTE: int = _fast.CARD_FEATURE_PLAYED_THIS_ANTE
 CARD_FEATURE_NAMES: tuple[str, ...] = tuple(_fast.CARD_FEATURE_NAMES)
 GLOBAL_CONTEXT_FEATURE_NAMES: tuple[str, ...] = tuple(_fast.GLOBAL_CONTEXT_FEATURE_NAMES)
+
+
+def token_length_bucket(active_entities: int) -> int:
+    """Return the fixed packed-sequence bucket for entity tokens plus one global token."""
+    total = active_entities + 1
+    for bucket in TOKEN_LENGTH_BUCKETS:
+        if total <= bucket:
+            return bucket
+    raise ValueError(f"active token length {total} exceeds MAX_TOKENS + 1")
 
 
 def load_content_table() -> np.ndarray:

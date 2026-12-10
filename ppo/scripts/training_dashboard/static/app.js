@@ -142,6 +142,20 @@
       ? `${fmtNumber(model.layers)}-layer Entity Transformer`
       : "Six_Tranformer_Rep";
 
+    const tokenBucket = finite(training.token_bucket_max)
+      ? Math.round(training.token_bucket_max)
+      : null;
+    $("tokenBucket").textContent = tokenBucket == null ? "—" : `Bucket ${tokenBucket}`;
+    $("tokenBucket").title =
+      tokenBucket == null ? "" : `本 update 最大打包长度 ${tokenBucket} tokens`;
+    $("tokenBucketChip").textContent = tokenBucket == null ? "动态" : "MAX";
+    $("tokenDetail").textContent =
+      finite(training.token_active_mean) && finite(training.token_active_max)
+        ? `有效均值 ${training.token_active_mean.toFixed(1)} · ` +
+          `P95 ${finite(training.token_active_p95) ? training.token_active_p95.toFixed(0) : "—"} · ` +
+          `峰值 ${training.token_active_max.toFixed(0)}`
+        : "等待有效 Token 数据";
+
     $("stepsPerMinute").textContent = finite(training.steps_per_minute)
       ? fmtCompact(training.steps_per_minute)
       : "—";
@@ -163,7 +177,9 @@
       });
       $("lastUpdated").textContent = `最近日志 ${stamp}`;
     }
-    $("healthLine").textContent = `KL ${finite(training.kl) ? training.kl.toFixed(4) : "—"} · 数据源 metrics.jsonl`;
+    $("healthLine").textContent =
+      `KL ${finite(training.kl) ? training.kl.toFixed(4) : "—"} · ` +
+      `Token bucket ${tokenBucket == null ? "—" : tokenBucket} · 数据源 metrics.jsonl`;
     setLiveStatus(data.status);
   }
 
@@ -304,10 +320,16 @@
     const rows = (series || []).filter(
       (row) => finite(row.step) && finite(row.value),
     );
+    const secondaryRows = (options.secondarySeries || []).filter(
+      (row) => finite(row.step) && finite(row.value),
+    );
     svg.setAttribute(
       "aria-label",
       rows.length
-        ? `${options.title}随训练步数变化，最新值 ${options.format(rows[rows.length - 1].value)}`
+        ? `${options.title}随训练步数变化，最新值 ${options.format(rows[rows.length - 1].value)}` +
+          (secondaryRows.length
+            ? `，${options.secondaryLabel || "第二序列"} ${options.secondaryFormat(secondaryRows[secondaryRows.length - 1].value)}`
+            : "")
         : `${options.title}尚无训练数据`,
     );
     if (!rows.length) {
@@ -330,7 +352,10 @@
     const plotH = Math.max(1, H - margin.top - margin.bottom);
     const xMin = 0;
     const xMax = Math.max(rows[rows.length - 1].step, rows[0].step, 1);
-    const rawMax = Math.max(...rows.map((row) => row.value));
+    const rawMax = Math.max(
+      ...rows.map((row) => row.value),
+      ...secondaryRows.map((row) => row.value),
+    );
     const yMax = options.fixedMax ?? niceMaximum(rawMax, options.minimumMax, options.step ?? 0.5);
     const xFor = (value) =>
       margin.left + ((value - xMin) / Math.max(1, xMax - xMin)) * plotW;
@@ -416,6 +441,31 @@
       .join(" ");
     const baseline = margin.top + plotH;
     const areaPath = `${linePath} L${coords[coords.length - 1][0].toFixed(2)},${baseline.toFixed(2)} L${coords[0][0].toFixed(2)},${baseline.toFixed(2)} Z`;
+
+    if (secondaryRows.length) {
+      const secondaryCoords = secondaryRows.map((row) => [
+        xFor(row.step),
+        yFor(row.value),
+      ]);
+      let secondaryPath = `M${secondaryCoords[0][0].toFixed(2)},${secondaryCoords[0][1].toFixed(2)}`;
+      for (let index = 1; index < secondaryCoords.length; index += 1) {
+        const previousY = secondaryCoords[index - 1][1];
+        const [currentX, currentY] = secondaryCoords[index];
+        if (options.secondaryStep) {
+          secondaryPath += ` L${currentX.toFixed(2)},${previousY.toFixed(2)}`;
+        }
+        secondaryPath += ` L${currentX.toFixed(2)},${currentY.toFixed(2)}`;
+      }
+      svgEl(
+        "path",
+        {
+          d: secondaryPath,
+          stroke: options.secondaryColor || "#9a7130",
+          class: "secondary-line",
+        },
+        svg,
+      );
+    }
 
     svgEl("path", { d: areaPath, fill: `url(#${gradientId})`, class: "series-area" }, svg);
     svgEl(
@@ -511,7 +561,11 @@
       tooltip.innerHTML =
         `<span>${stagePrefix}${stepLabel(row.step)} global steps` +
         `${finite(row.update) ? ` · #${fmtNumber(row.update)}` : ""}</span>` +
-        `<strong>${options.format(row.value)}</strong>`;
+        `<strong>${options.format(row.value)}</strong>` +
+        (secondaryRows[nearestIndex]
+          ? `<span class="secondary-value">${options.secondaryLabel || "第二序列"} ` +
+            `${options.secondaryFormat(secondaryRows[nearestIndex].value)}</span>`
+          : "");
       const frameRect = frame.getBoundingClientRect();
       const localX = ((x / W) * rect.width) + (rect.left - frameRect.left);
       const tipWidth = tooltip.offsetWidth || 112;
@@ -543,6 +597,16 @@
       update: row.update,
       value: row.rounds,
     }));
+    const tokenSeries = rows.map((row) => ({
+      step: row.step,
+      update: row.update,
+      value: row.token_active_mean,
+    }));
+    const tokenBucketSeries = rows.map((row) => ({
+      step: row.step,
+      update: row.update,
+      value: row.token_bucket_max,
+    }));
 
     renderLineChart("anteChart", anteSeries, {
       title: "平均 Ante",
@@ -571,6 +635,32 @@
       yFormat: (value) => value.toFixed(1),
       format: (value) => value.toFixed(3),
     });
+    renderLineChart("tokenChart", tokenSeries, {
+      title: "有效 Token 均值与使用桶",
+      color: "#55758a",
+      secondarySeries: tokenBucketSeries,
+      secondaryLabel: "使用桶",
+      secondaryColor: "#a77b3a",
+      secondaryStep: true,
+      secondaryFormat: (value) => `${value.toFixed(0)} tokens`,
+      minimumMax: 32,
+      step: 16,
+      yFormat: (value) => value.toFixed(0),
+      format: (value) => value.toFixed(2),
+    });
+
+    const latest = rows.length ? rows[rows.length - 1] : null;
+    const bucket = finite(latest?.token_bucket_max)
+      ? Math.round(latest.token_bucket_max)
+      : null;
+    $("tokenChartValue").textContent =
+      finite(latest?.token_active_mean) && bucket != null
+        ? `${latest.token_active_mean.toFixed(1)} · B${bucket}`
+        : "—";
+    $("tokenChartNote").textContent =
+      finite(latest?.token_active_p95) && finite(latest?.token_active_max)
+        ? `P95 ${latest.token_active_p95.toFixed(0)} · 峰值 ${latest.token_active_max.toFixed(0)} tokens`
+        : "等待 Token 分桶数据";
   }
 
   function showError(message) {

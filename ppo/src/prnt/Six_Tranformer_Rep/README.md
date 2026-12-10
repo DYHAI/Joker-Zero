@@ -42,8 +42,10 @@ resumed historical branches; they do not encode this curriculum.
 - Face-down cards use content row zero and an all-zero effect vector.
 - The production model parameter count is frozen by tests. The input contract is documented in
   [`docs/OBSERVATION_SEMANTICS.md`](../../../docs/OBSERVATION_SEMANTICS.md): 387 scalar context
-  values, a 128-record public deck set, 32 ordered held Tags, 90 entity slots with 46 dynamic
-  features each, and 637 exact play previews.
+  values, a 128-record public deck set, 32 ordered held Tags, a 115-slot entity capacity with 46
+  dynamic features each, and 637 exact play previews. Active tokens are compacted into fixed
+  `16/32/48/64/80/96/116` buckets before the Transformer trunk and scattered back before policy
+  heads.
 - Perishable presence and remaining rounds are separate features. An expired but permanently
   debuffed Joker remains distinguishable from one that never had the sticker.
 - The audit supplements data-derived randomization tags with stable center keys for Space Joker,
@@ -93,6 +95,6 @@ Before loading any state, resume validates both `model_config` and the full mode
 ```bash
 cd ppo
 nohup .venv/bin/python -m prnt.Six_Tranformer_Rep.curriculum \
-  --run-dir runs/Six_Tranformer_Rep-v7-20261210 \
-  > runs/Six_Tranformer_Rep-v7-20261210.log 2>&1 &
+  --run-dir runs/Six_Tranformer_Rep-v8-20261210 \
+  > runs/Six_Tranformer_Rep-v8-20261210.log 2>&1 &
 ```

@@ -59,8 +59,10 @@ from prnt.env import (
     TOK_PACK_START,
     TOK_SHOP_CARD_START,
     TOK_VOUCHER_START,
+    TOKEN_LENGTH_BUCKETS,
     load_center_keys,
     load_content_table,
+    token_length_bucket,
 )
 from prnt.llm6_arch.model import (
     BOOSTER_TYPE,
@@ -80,7 +82,7 @@ from prnt.model import HAND_SLICE, NUM_KINDS, NUM_SLOTS, BalatroEntityNet, Model
 NUM_STAKES = 8
 NUM_DECKS_WITH_FALLBACK = 16
 SEMANTIC_EFFECT_DIM = 28
-OBSERVATION_SCHEMA_VERSION = 7
+OBSERVATION_SCHEMA_VERSION = 8
 if len(CARD_FEATURE_NAMES) != D_TOKEN:
     raise RuntimeError(
         f"card feature schema has {len(CARD_FEATURE_NAMES)} names, Rust emits {D_TOKEN}"
@@ -335,12 +337,20 @@ class SemanticTransformerBlock(nn.Module):
         entity_type_ids: torch.Tensor,
         semantic_effects: torch.Tensor,
         dtype: torch.dtype,
+        joker_slots: torch.Tensor | None = None,
     ) -> torch.Tensor:
         """Build `(B|1, H, S, S)` regional plus token-effect attention bias."""
-        typed = self.type_relation_bias[:, entity_type_ids[:, None], entity_type_ids[None, :]]
-        typed = typed.unsqueeze(0).to(dtype)
-
         batch, seq, _ = semantic_effects.shape
+        if entity_type_ids.ndim == 1:
+            typed = self.type_relation_bias[
+                :, entity_type_ids[:, None], entity_type_ids[None, :]
+            ].unsqueeze(0)
+        else:
+            left = entity_type_ids[:, :, None].expand(batch, seq, seq)
+            right = entity_type_ids[:, None, :].expand(batch, seq, seq)
+            typed = self.type_relation_bias[:, left, right].permute(1, 0, 2, 3)
+        typed = typed.to(dtype)
+
         semantic = semantic_effects.to(dtype=self.semantic_q.weight.dtype)
         q = self.semantic_q(semantic).view(batch, seq, self.n_heads, self.semantic_dim)
         k = self.semantic_k(semantic).view(batch, seq, self.n_heads, self.semantic_dim)
@@ -349,16 +359,32 @@ class SemanticTransformerBlock(nn.Module):
         effect_bias = torch.einsum("bhid,bhjd->bhij", q, k)
         effect_bias = torch.tanh(effect_bias / math.sqrt(self.semantic_dim)).to(dtype)
 
-        joker_ids = torch.arange(MAX_JOKER_TOKENS, device=base_bias.device)
-        joker_rel = (joker_ids[:, None] - joker_ids[None, :]) + (MAX_JOKER_TOKENS - 1)
-        joker_bias = torch.zeros(
-            (1, self.n_heads, seq, seq), device=base_bias.device, dtype=dtype
-        )
-        joker_start = 1 + TOK_JOKER_START
-        joker_stop = joker_start + MAX_JOKER_TOKENS
-        joker_bias[:, :, joker_start:joker_stop, joker_start:joker_stop] = self.joker_rel_bias[
-            :, joker_rel
-        ].to(dtype)
+        if joker_slots is None:
+            joker_ids = torch.arange(MAX_JOKER_TOKENS, device=base_bias.device)
+            joker_rel = (joker_ids[:, None] - joker_ids[None, :]) + (MAX_JOKER_TOKENS - 1)
+            joker_bias = torch.zeros(
+                (1, self.n_heads, seq, seq), device=base_bias.device, dtype=dtype
+            )
+            joker_start = 1 + TOK_JOKER_START
+            joker_stop = joker_start + MAX_JOKER_TOKENS
+            joker_bias[:, :, joker_start:joker_stop, joker_start:joker_stop] = (
+                self.joker_rel_bias[:, joker_rel].to(dtype)
+            )
+        else:
+            joker_slots = joker_slots.long()
+            valid = joker_slots >= 0
+            relative = (
+                joker_slots[:, :, None] - joker_slots[:, None, :] + (MAX_JOKER_TOKENS - 1)
+            ).clamp(0, 2 * MAX_JOKER_TOKENS - 2)
+            joker_bias = (
+                self.joker_rel_bias[:, relative.reshape(-1)]
+                .transpose(0, 1)
+                .reshape(batch, seq, seq, self.n_heads)
+                .permute(0, 3, 1, 2)
+                .to(dtype)
+            )
+            joker_valid = (valid[:, :, None] & valid[:, None, :]).unsqueeze(1)
+            joker_bias = joker_bias.masked_fill(~joker_valid, 0.0)
         return base_bias + typed + joker_bias + effect_bias
 
     def forward(
@@ -369,12 +395,19 @@ class SemanticTransformerBlock(nn.Module):
         condition: torch.Tensor,
         entity_type_ids: torch.Tensor,
         semantic_effects: torch.Tensor,
+        joker_slots: torch.Tensor | None = None,
     ) -> torch.Tensor:
         batch, seq, dim = x.shape
         scale, shift = self.film(condition).to(x.dtype).chunk(2, dim=-1)
         global_token = x[:, :1] * (1.0 + scale[:, None, :]) + shift[:, None, :]
         x = torch.cat([global_token, x[:, 1:]], dim=1)
-        layer_bias = self.attention_bias(attn_bias, entity_type_ids, semantic_effects, x.dtype)
+        layer_bias = self.attention_bias(
+            attn_bias,
+            entity_type_ids,
+            semantic_effects,
+            x.dtype,
+            joker_slots=joker_slots,
+        )
 
         hidden = self.norm1(x)
         qkv = self.qkv(hidden).view(batch, seq, 3, self.n_heads, self.head_dim)
@@ -404,6 +437,8 @@ class SixTransformerRepNet(BalatroEntityNet):
         core_loops: int = 2,
         injection_scale: float = 0.5,
         semantic_dim: int = 8,
+        dynamic_tokens: bool = True,
+        token_bucket_override: int | None = None,
     ) -> None:
         resolved = cfg or ModelConfig(n_layers=6, n_heads=4, d_ff=672)
         _validate_model_config(resolved)
@@ -416,6 +451,8 @@ class SixTransformerRepNet(BalatroEntityNet):
         self.core_loops = core_loops
         self.injection_scale = injection_scale
         self.semantic_dim = semantic_dim
+        self.dynamic_tokens = dynamic_tokens
+        self.token_bucket_override = token_bucket_override
 
         d = self.cfg.d_model
         self.global_proj = nn.Sequential(
@@ -588,7 +625,7 @@ class SixTransformerRepNet(BalatroEntityNet):
     def experiment_config(self) -> dict[str, Any]:
         return {
             "architecture": "six_transformer_rep_lossless_public_context_fixed_loop",
-            "implementation_revision": 3,
+            "implementation_revision": 4,
             "model_class": type(self).__name__,
             "model_config": asdict(self.cfg),
             "observation_schema": {
@@ -609,6 +646,11 @@ class SixTransformerRepNet(BalatroEntityNet):
                     "features": NUM_HELD_TAG_FEATURES,
                 },
                 "token_features": D_TOKEN,
+                "token_packing": {
+                    "enabled": self.dynamic_tokens,
+                    "strategy": "active tokens first, padded to the next compile-friendly bucket",
+                    "length_buckets": list(TOKEN_LENGTH_BUCKETS),
+                },
                 "token_layout": {
                     "hand": [TOK_HAND_START, MAX_HAND_TOKENS],
                     "joker": [TOK_JOKER_START, MAX_JOKER_TOKENS],
@@ -682,6 +724,8 @@ class SixTransformerRepNet(BalatroEntityNet):
         base_bias: torch.Tensor,
         condition: torch.Tensor,
         semantic_effects: torch.Tensor,
+        entity_type_ids: torch.Tensor,
+        joker_slots: torch.Tensor,
         blocks: list[nn.Module],
     ) -> torch.Tensor:
         use_bf16 = self.cfg.use_bf16_trunk and x.device.type == "cuda"
@@ -691,8 +735,9 @@ class SixTransformerRepNet(BalatroEntityNet):
                     x,
                     base_bias,
                     condition=condition,
-                    entity_type_ids=self.entity_type_ids,
+                    entity_type_ids=entity_type_ids,
                     semantic_effects=semantic_effects,
+                    joker_slots=joker_slots,
                 )
         return x
 
@@ -1008,6 +1053,84 @@ class SixTransformerRepNet(BalatroEntityNet):
         semantic_effects = self._effect_features(tok_valid, tok_center, tok_feats)
         return x, base_bias, condition, semantic_effects
 
+    @staticmethod
+    def _token_length_bucket(length: int) -> int:
+        return token_length_bucket(length - 1)
+
+    def _compact_embedded(
+        self,
+        x: torch.Tensor,
+        base_bias: torch.Tensor,
+        condition: torch.Tensor,
+        semantic_effects: torch.Tensor,
+        tok_valid: torch.Tensor,
+        tok_slot: torch.Tensor,
+    ) -> tuple[
+        torch.Tensor,
+        torch.Tensor,
+        torch.Tensor,
+        torch.Tensor,
+        torch.Tensor,
+        torch.Tensor,
+        torch.Tensor,
+        torch.Tensor,
+    ]:
+        """Place active tokens first and trim to a compile-friendly length bucket."""
+        batch = x.shape[0]
+        device = x.device
+        valid_seq = torch.cat(
+            [torch.ones((batch, 1), device=device, dtype=torch.bool), tok_valid],
+            dim=1,
+        )
+        if self.token_bucket_override is not None:
+            compact_len = self.token_bucket_override
+        else:
+            active_max = int(valid_seq.sum(dim=1).amax().item())
+            compact_len = (
+                self._token_length_bucket(active_max) if self.dynamic_tokens else MAX_TOKENS + 1
+            )
+        gather_index = torch.argsort(
+            (~valid_seq).to(torch.int8),
+            dim=1,
+            stable=True,
+        )[:, :compact_len]
+        compact_valid = valid_seq.gather(1, gather_index)
+        compact_x = x.gather(
+            1,
+            gather_index.unsqueeze(-1).expand(-1, -1, x.shape[-1]),
+        )
+        compact_effects = semantic_effects.gather(
+            1,
+            gather_index.unsqueeze(-1).expand(-1, -1, semantic_effects.shape[-1]),
+        )
+        compact_types = self.entity_type_ids[gather_index]
+        slots_with_global = torch.cat(
+            [
+                torch.full((batch, 1), -1, dtype=tok_slot.dtype, device=device),
+                tok_slot,
+            ],
+            dim=1,
+        )
+        compact_joker_slots = slots_with_global.gather(1, gather_index)
+
+        # SixTransformerRepNet has no dense structural prior. Its per-layer type/effect/Joker
+        # biases are rebuilt over the compact tokens; the remaining base bias is key padding.
+        compact_bias = torch.zeros(
+            (batch, self.cfg.n_heads, compact_len, compact_len),
+            device=device,
+            dtype=base_bias.dtype,
+        ).masked_fill(~compact_valid[:, None, None, :], float("-inf"))
+        return (
+            compact_x,
+            compact_bias,
+            condition,
+            compact_effects,
+            compact_types,
+            compact_joker_slots,
+            gather_index,
+            compact_valid,
+        )
+
     def _build_structural_bias(
         self,
         device: torch.device,
@@ -1028,7 +1151,7 @@ class SixTransformerRepNet(BalatroEntityNet):
         tok_center: torch.Tensor,
         tok_slot: torch.Tensor,
         tok_feats: torch.Tensor,
-    ) -> torch.Tensor:
+    ) -> tuple[torch.Tensor, torch.Tensor | None, torch.Tensor | None]:
         x, base_bias, condition, semantic_effects = self._embed_with_semantics(
             global_feats,
             tok_valid,
@@ -1037,18 +1160,132 @@ class SixTransformerRepNet(BalatroEntityNet):
             tok_slot,
             tok_feats,
         )
+        if not self.dynamic_tokens:
+            blocks = list(self.blocks)
+            x = self._run_conditioned_blocks(
+                x,
+                base_bias,
+                condition,
+                semantic_effects,
+                self.entity_type_ids,
+                None,
+                blocks[:1],
+            )
+            prelude_state = x
+            for loop_index in range(self.core_loops):
+                if loop_index > 0:
+                    x = x + self.injection_scale * prelude_state
+                x = self._run_conditioned_blocks(
+                    x,
+                    base_bias,
+                    condition,
+                    semantic_effects,
+                    self.entity_type_ids,
+                    None,
+                    blocks[1:5],
+                )
+            x = self._run_conditioned_blocks(
+                x,
+                base_bias,
+                condition,
+                semantic_effects,
+                self.entity_type_ids,
+                None,
+                blocks[5:],
+            )
+            return x, None, None
+        (
+            x,
+            base_bias,
+            condition,
+            semantic_effects,
+            entity_type_ids,
+            joker_slots,
+            gather_index,
+            compact_valid,
+        ) = self._compact_embedded(
+            x,
+            base_bias,
+            condition,
+            semantic_effects,
+            tok_valid,
+            tok_slot,
+        )
         blocks = list(self.blocks)
-        x = self._run_conditioned_blocks(x, base_bias, condition, semantic_effects, blocks[:1])
+        x = self._run_conditioned_blocks(
+            x,
+            base_bias,
+            condition,
+            semantic_effects,
+            entity_type_ids,
+            joker_slots,
+            blocks[:1],
+        )
         prelude_state = x
         for loop_index in range(self.core_loops):
             if loop_index > 0:
                 x = x + self.injection_scale * prelude_state
             x = self._run_conditioned_blocks(
-                x, base_bias, condition, semantic_effects, blocks[1:5]
+                x,
+                base_bias,
+                condition,
+                semantic_effects,
+                entity_type_ids,
+                joker_slots,
+                blocks[1:5],
             )
-        return self._run_conditioned_blocks(
-            x, base_bias, condition, semantic_effects, blocks[5:]
+        x = self._run_conditioned_blocks(
+            x,
+            base_bias,
+            condition,
+            semantic_effects,
+            entity_type_ids,
+            joker_slots,
+            blocks[5:],
         )
+        return x, gather_index, compact_valid
+
+    def _finish_compact_trunk(
+        self,
+        x: torch.Tensor,
+        gather_index: torch.Tensor | None,
+        compact_valid: torch.Tensor | None,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Normalize compact tokens and scatter entity states back to fixed action slots."""
+        if gather_index is None or compact_valid is None:
+            return self._finish_trunk(x)
+        use_bf16 = self.cfg.use_bf16_trunk and x.device.type == "cuda"
+        with torch.autocast(device_type=x.device.type, dtype=torch.bfloat16, enabled=use_bf16):
+            x = self.out_norm(x)
+        x = x.float()
+        return self._scatter_compact_entities(x, gather_index, compact_valid)
+
+    def _scatter_compact_entities(
+        self,
+        x: torch.Tensor,
+        gather_index: torch.Tensor,
+        compact_valid: torch.Tensor,
+    ) -> tuple[torch.Tensor, torch.Tensor]:
+        """Scatter normalized compact outputs back to the original entity slots."""
+        cls = x[:, 0]
+        entity_index = gather_index[:, 1:] - 1
+        active_entity = x[:, 1:]
+        active_entity = torch.where(
+            compact_valid[:, 1:].unsqueeze(-1),
+            active_entity,
+            torch.zeros_like(active_entity),
+        )
+        ent = torch.zeros(
+            (x.shape[0], MAX_TOKENS, x.shape[-1]),
+            device=x.device,
+            dtype=x.dtype,
+        )
+        ent.scatter_(
+            1,
+            entity_index.unsqueeze(-1).expand(-1, -1, x.shape[-1]),
+            active_entity,
+        )
+        return cls, ent
 
     def encode(
         self,
@@ -1059,7 +1296,7 @@ class SixTransformerRepNet(BalatroEntityNet):
         tok_slot: torch.Tensor,
         tok_feats: torch.Tensor,
     ) -> tuple[torch.Tensor, torch.Tensor]:
-        x = self._run_looped_trunk(
+        x, gather_index, compact_valid = self._run_looped_trunk(
             global_feats,
             tok_valid,
             tok_kind,
@@ -1067,7 +1304,7 @@ class SixTransformerRepNet(BalatroEntityNet):
             tok_slot,
             tok_feats,
         )
-        return self._finish_trunk(x)
+        return self._finish_compact_trunk(x, gather_index, compact_valid)
 
     def forward(
         self,
@@ -1080,7 +1317,7 @@ class SixTransformerRepNet(BalatroEntityNet):
         play_previews: torch.Tensor,
         action_mask: torch.Tensor,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
-        x = self._run_looped_trunk(
+        x, gather_index, compact_valid = self._run_looped_trunk(
             global_feats,
             tok_valid,
             tok_kind,
@@ -1088,5 +1325,5 @@ class SixTransformerRepNet(BalatroEntityNet):
             tok_slot,
             tok_feats,
         )
-        cls, ent = self._finish_trunk(x)
+        cls, ent = self._finish_compact_trunk(x, gather_index, compact_valid)
         return self._apply_heads(cls, ent, tok_valid, play_previews, action_mask)

@@ -1057,7 +1057,7 @@ mod tests {
     }
 
     #[test]
-    fn eight_shop_vouchers_fit_the_observation_contract() {
+    fn all_tagged_shop_vouchers_fit_the_observation_contract() {
         let mut game = Game::new_run(&RunSpec {
             back: center_by_key("b_red").unwrap(),
             stake: 1,
