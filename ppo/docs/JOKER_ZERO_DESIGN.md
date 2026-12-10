@@ -114,7 +114,8 @@ The formal curriculum trains one model from scratch for all 15 decks:
 | Gold | 90% Gold + 10% easier stakes | 300M |
 
 Every stage samples all 15 decks, and each stage resumes from the immediately preceding stage's
-`latest.pt`. Gold uses plateau LR decay; saved-state late-Ante replay remains disabled.
+`latest.pt`. Learning rate remains fixed through Gold, and saved-state late-Ante replay remains
+disabled.
 
 ## 6. Reliability and reproducibility work
 

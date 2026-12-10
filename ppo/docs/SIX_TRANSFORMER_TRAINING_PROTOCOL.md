@@ -92,7 +92,7 @@ the aggregate of those 15 evaluations.
 
 - White-Orange: evaluate every 50 updates (2M decisions), 32 seeds per deck.
 - Gold: evaluate every 250 updates (10M decisions), 32 seeds per deck.
-- Gold uses plateau LR decay with patience 6.
+- Gold does not use plateau LR decay; the base learning rate remains fixed.
 - Saved-state late-Ante replay is disabled for every production stage, including Gold.
 - `latest.pt`, periodic evaluation checkpoints, `metrics.jsonl`, diagnostics, stage manifests,
   optimizer states, EMA state, and the complete curriculum configuration are retained.

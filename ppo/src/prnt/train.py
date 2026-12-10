@@ -527,6 +527,10 @@ def train(
                 best_win_rate = float(ckpt.get("best_win_rate", -1.0))
                 best_eval_ante = float(ckpt.get("best_eval_ante", -1.0))
                 evals_since_improve = int(ckpt.get("evals_since_improve", 0))
+        # A production curriculum with plateau decay disabled must not inherit a reduced LR
+        # scale from an older checkpoint or an aborted experimental configuration.
+        if cfg.lr_plateau_patience == 0:
+            lr_scale = 1.0
         # A different run_dir is a new curriculum stage. Its evaluation and plateau history
         # are not comparable to the previous stake, so start that stage at its configured LR.
         for pg in opt_muon.param_groups:

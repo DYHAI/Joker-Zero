@@ -166,10 +166,10 @@ You need [uv](https://docs.astral.sh/uv/), Rust 1.88 or newer, and Python 3.12. 
 NVIDIA GPU with 8 GB of memory or more.
 
 ```bash
-git clone https://github.com/DYHAI/BalatroAI-Semantic-P0.git
-cd BalatroAI-Semantic-P0/ppo
+git clone https://github.com/DYHAI/Joker-Zero.git
+cd Joker-Zero/ppo
 uv sync        # builds the simulator and installs everything
-uv run pytest  # runs the tests (about 15 seconds)
+uv run pytest  # runs the tests (about 20 seconds)
 ```
 
 ### Train

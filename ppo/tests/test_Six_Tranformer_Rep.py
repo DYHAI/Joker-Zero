@@ -556,6 +556,7 @@ def test_curriculum_budget_and_checkpoint_loader(tmp_path: Path) -> None:
         assert len(cfg.back_keys) == 15
         assert cfg.eval_all_decks
         assert cfg.boss_practice_prob == 0.0
+        assert cfg.lr_plateau_patience == 0
         assert cfg.lr_muon == 2.0e-3
         assert cfg.lr_adam == 1.0e-3
         assert cfg.stakes == stake_mixed_stakes(stage)

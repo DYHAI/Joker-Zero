@@ -288,3 +288,35 @@ def test_smoke_train_and_evaluate(tmp_path: Path) -> None:
     ev = evaluate_model(model, split="DEV-500", limit=8, batch_envs=8, num_threads=2, device=device)
     assert ev.n_seeds == 8
     assert ev.mean_ante >= 1.0
+
+
+def test_fixed_lr_resume_ignores_saved_plateau_scale(tmp_path: Path) -> None:
+    base = TrainConfig(
+        num_envs=8,
+        num_threads=2,
+        rollout_steps=32,
+        total_steps=256,
+        minibatch_size=64,
+        microbatch_size=32,
+        ppo_epochs=1,
+        d_model=32,
+        n_layers=1,
+        n_heads=4,
+        d_ff=64,
+        d_subset=16,
+        run_dir=str(tmp_path / "fixed_lr"),
+        eval_every=0,
+        save_every=1,
+        lr_muon=2.0e-3,
+        lr_adam=1.0e-3,
+        lr_plateau_patience=0,
+    )
+    train(base)
+    checkpoint_path = tmp_path / "fixed_lr" / "latest.pt"
+    checkpoint = torch.load(checkpoint_path, map_location="cpu", weights_only=False)
+    checkpoint["lr_scale"] = 0.25
+    torch.save(checkpoint, checkpoint_path)
+
+    resumed = train(replace(base, total_steps=512, resume=str(checkpoint_path)))
+    assert resumed["step"] == 512.0
+    assert resumed["lr_muon"] == 2.0e-3

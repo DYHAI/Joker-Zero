@@ -1,7 +1,7 @@
 [project]
 name = "prnt"
 version = "0.1.0"
-description = "Balatro Red/Blue White Stake training and live deployment with a Rust vectorized env and PyTorch PPO"
+description = "Joker-Zero: all-deck Balatro PPO with a Rust vectorized environment and looped Entity Transformer"
 readme = "README.md"
 license = "MIT"
 license-files = ["LICENSE"]
@@ -53,4 +53,4 @@ line-length = 100
 select = ["E", "F", "I", "UP"]
 
 [project.urls]
-Repository = "https://github.com/DYHAI/BalatroAI-Semantic-P0"
+Repository = "https://github.com/DYHAI/Joker-Zero"

@@ -97,8 +97,8 @@ The exact 300M-decision curriculum used by the current run is:
 1. **Stage 1:** initialize a fresh `SixTransformerRepNet`, create the stage directory, and train
    White from step 0 to 10M.
 2. **Every following stage:** resume only from the preceding stage's `latest.pt`, reset
-   stage-specific evaluation/plateau history, and apply that stage's LR, entropy, and target-KL
-   values.
+   stage-specific evaluation history, and apply that stage's entropy and target-KL values while
+   retaining the fixed learning rate.
 3. **Within each stage:** run 160 environments x 250 decisions = 40,000 decisions per PPO
    update. Every reset samples one of all 15 decks and the stage's Stake sampler.
 4. **Evaluation:** evaluate the EMA policy every 50 updates (White-Orange) or 250 updates (Gold)
@@ -108,8 +108,8 @@ The exact 300M-decision curriculum used by the current run is:
 6. **Stage completion:** copy the final `latest.pt` to
    `checkpoints/NN-step-XXXXXXXXXXXX.pt`, update the run-level checkpoint, and then start the
    next stage from that exact checkpoint.
-7. **Gold specialization:** use the 90/10 Gold-to-earlier-Stake reset sampler and plateau LR
-   decay with patience 6. Saved-state late-Ante replay remains disabled.
+7. **Gold specialization:** use the 90/10 Gold-to-earlier-Stake reset sampler without changing
+   the learning rate. Saved-state late-Ante replay remains disabled.
 8. **Interruption recovery:** rerunning the curriculum recovers completed stages from
    `checkpoints/` or resumes an interrupted stage from its `stages/NN-stake/latest.pt`.
 
@@ -139,8 +139,8 @@ The exact 300M-decision curriculum used by the current run is:
    state, LR scale, model config, observation schema, action schema, and curriculum metadata are
    saved atomically and fsynced.
 8. **Stage progression:** each stage resumes from the immediately preceding stage's `latest.pt`
-   and trains to its global step boundary. Gold adds plateau LR decay; its reset sampler is
-   90% Gold and 10% uniformly replayed earlier stakes.
+   and trains to its global step boundary at the same fixed learning rate. Gold uses a reset
+   sampler of 90% Gold and 10% uniformly replayed earlier stakes.
 
 The currently active formal run is `Six_Tranformer_Rep-v6-20261210`. Its exact generated
 configuration is committed in [`training/curriculum_config.json`](training/curriculum_config.json),
@@ -276,8 +276,8 @@ benchmark 结果。
 
 1. **第一阶段：** 全新初始化 `SixTransformerRepNet`，创建 White stage 目录，从全局 step 0
    训练到 10M。
-2. **后续每个阶段：** 只从上一阶段的 `latest.pt` 继续，重置该阶段的评估/plateau 历史，并
-   应用该阶段的 LR、entropy 和 target-KL。
+2. **后续每个阶段：** 只从上一阶段的 `latest.pt` 继续，重置该阶段的评估历史，并应用该阶段的
+   entropy 和 target-KL；学习率保持固定。
 3. **阶段内部：** 每次 PPO update 使用 160 个环境 × 250 决策 = 40,000 个决策。每次 reset
    从全部 15 个牌组中采样，并按照当前阶段的 Stake sampler 采样难度。
 4. **评估：** White–Orange 每 50 updates 评估一次，Gold 每 250 updates 评估一次；每个牌组
@@ -287,8 +287,8 @@ benchmark 结果。
 6. **阶段完成：** 将阶段最终 `latest.pt` 复制为
    `checkpoints/NN-step-XXXXXXXXXXXX.pt`，更新 run 级 checkpoint，再从该精确 checkpoint
    进入下一阶段。
-7. **Gold 特殊训练：** 使用 90% Gold + 10% 早期 Stake 的 reset sampler，并启用 patience 6
-   的 plateau LR decay；保存状态的高 Ante 回放保持关闭。
+7. **Gold 特殊训练：** 使用 90% Gold + 10% 早期 Stake 的 reset sampler，学习率保持不变；
+   保存状态的高 Ante 回放保持关闭。
 8. **中断恢复：** 再次运行 curriculum 时，会从 `checkpoints/` 恢复已完成阶段，或从
    `stages/NN-stake/latest.pt` 恢复当前中断阶段。
 
@@ -314,7 +314,7 @@ benchmark 结果。
 7. **Checkpoint：** 原子保存并 fsync policy、EMA、两个 optimizer state、global step、
    update index、评估状态、LR scale、model config、observation schema、action schema 和课程元数据。
 8. **阶段切换：** 每个阶段只从上一阶段 `latest.pt` 继续，并训练到自己的全局 step 边界。
-   Gold 阶段增加 plateau LR decay；reset 采样为 90% Gold + 10% 均匀重放的早期 Stake。
+   学习率全程固定；Gold reset 采样为 90% Gold + 10% 均匀重放的早期 Stake。
 
 当前正式运行名为 `Six_Tranformer_Rep-v6-20261210`。完整生成配置已提交到
 [`training/curriculum_config.json`](training/curriculum_config.json)，启动和进度记录见

@@ -10,13 +10,14 @@
 - Saved-state/Boss Practice: disabled
 - Curriculum: White through Gold, 90/10 current-to-earlier Stake replay after White
 - Runtime: NVIDIA RTX 5060 Ti 16 GB
-- Last recorded progress: 240,000 / 300,000,000 decisions (update 6)
-- Last recorded White-stage metrics: mean Ante 1.0023, mean rounds 0.0559, KL 0.00619,
-  value ECE 0.00133
+- Audit restart: resumed from the v6-local checkpoint at 1.04M after disabling plateau LR decay
+- Last recorded progress: 1,480,000 / 300,000,000 decisions (update 37)
+- Last recorded White-stage metrics: mean Ante 3.31, mean rounds 8.43, KL 0.00517,
+  value ECE 0.0225
 - Repository-run configuration SHA-256:
-  `ac98608ce145720975b73d6dd06c7d52055ca03d0f52d332cba4884f5d345e40`
+  `49963d58f23c9c404312358bdfe641aceafc4bac1a9e2249c30976d59af9c829`
 - Active source-run configuration SHA-256:
-  `39ced06a747482b2d834d5eb11cb75837a5c33e2e52b415cc6c0cabf21bb63ca`
+  `0d25dc7bcfe231c20b6130182dbe7c35fa90182861cdfab28b906929cf4c475b`
 
 The live run directory is intentionally not committed. Checkpoints and final evaluation artifacts
 will be published separately after validated training milestones.

@@ -1205,7 +1205,7 @@
       "boss_practice_warmup": 128,
       "boss_practice_max_replays": 12,
       "boss_practice_capture_prob": 0.35,
-      "lr_plateau_patience": 6,
+      "lr_plateau_patience": 0,
       "lr_min_scale": 0.25
     }
   ]

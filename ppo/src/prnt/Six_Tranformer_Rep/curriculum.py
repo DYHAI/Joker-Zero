@@ -119,7 +119,7 @@ def stage_config(stage: int, run_dir: Path, *, seed: int) -> TrainConfig:
         compile=True,
         boss_practice_prob=0.0,
         boss_practice_min_ante=5,
-        lr_plateau_patience=6 if is_gold else 0,
+        lr_plateau_patience=0,
         lr_min_scale=0.25,
         seed=seed,
     )
