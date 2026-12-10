@@ -10,9 +10,9 @@
 - Saved-state/Boss Practice: disabled
 - Curriculum: White through Gold, 90/10 current-to-earlier Stake replay after White
 - Runtime: NVIDIA RTX 5060 Ti 16 GB
-- Last recorded progress: 200,000 / 300,000,000 decisions (update 5)
-- Last recorded White-stage metrics: mean Ante 1.0018, mean rounds 0.0477, KL 0.00671,
-  value ECE 0.00123
+- Last recorded progress: 240,000 / 300,000,000 decisions (update 6)
+- Last recorded White-stage metrics: mean Ante 1.0023, mean rounds 0.0559, KL 0.00619,
+  value ECE 0.00133
 - Repository-run configuration SHA-256:
   `ac98608ce145720975b73d6dd06c7d52055ca03d0f52d332cba4884f5d345e40`
 - Active source-run configuration SHA-256:
