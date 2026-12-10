@@ -41,6 +41,27 @@ does not claim to reproduce PRNT's published benchmark results.
   restricted to hidden block matrices, replay-start limits are explicit, and saved-state replay
   is disabled for the production curriculum.
 
+## Model architecture
+
+The diagrams below are generated from the v7 model implementation and observation schema. They
+show the 90-token entity stream, structured global and run-condition encodings, exact play
+previews, the `1 prelude + 4 shared core blocks x 2 loops + 1 coda` transformer, and the separate
+tactical and macro critic heads.
+
+### English
+
+![Joker-Zero v7 English architecture diagram](ppo/docs/assets/six_transformer_v7_architecture.png)
+
+[Open the English PDF](ppo/docs/assets/six_transformer_v7_architecture.pdf) or
+[SVG](ppo/docs/assets/six_transformer_v7_architecture.svg).
+
+### 中文版
+
+![Joker-Zero v7 中文模型结构图](ppo/docs/assets/six_transformer_v7_architecture_zh.png)
+
+[打开中文 PDF](ppo/docs/assets/six_transformer_v7_architecture_zh.pdf) 或
+[SVG](ppo/docs/assets/six_transformer_v7_architecture_zh.svg)。
+
 The full design comparison is in
 [`ppo/docs/JOKER_ZERO_DESIGN.md`](ppo/docs/JOKER_ZERO_DESIGN.md).
 

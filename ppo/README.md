@@ -11,6 +11,27 @@
 > (`b_blue`)** through White, Red, Green, Black, Blue, Purple, Orange, and Gold Stakes. Use GitHub Releases for the
 > exact `.pt` checkpoint that pairs with the Mac live setup.
 
+## Six Transformer v7 architecture
+
+The diagrams below are generated from the v7 model implementation and observation schema. They
+show the 90-token entity stream, structured global and run-condition encodings, exact play
+previews, the `1 prelude + 4 shared core blocks x 2 loops + 1 coda` transformer, and the separate
+tactical and macro critic heads.
+
+### English
+
+![Joker-Zero v7 English architecture diagram](docs/assets/six_transformer_v7_architecture.png)
+
+[Open the English PDF](docs/assets/six_transformer_v7_architecture.pdf) or
+[SVG](docs/assets/six_transformer_v7_architecture.svg).
+
+### 中文版
+
+![Joker-Zero v7 中文模型结构图](docs/assets/six_transformer_v7_architecture_zh.png)
+
+[打开中文 PDF](docs/assets/six_transformer_v7_architecture_zh.pdf) 或
+[SVG](docs/assets/six_transformer_v7_architecture_zh.svg)。
+
 ## BalatroAI Blue Deck checkpoints
 
 Gold Stake training selected the best checkpoint at global step 94,797,824 using fixed paired
