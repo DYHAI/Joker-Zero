@@ -29,5 +29,9 @@ White-Orange.
 The production optimizer uses fixed Muon/Adam `2e-3 / 1e-3` for every curriculum stage.
 Saved-state late-Ante replay and Boss Practice are disabled.
 
+Fresh-machine requirements are Python 3.12, Rust 1.88+, `uv`, a C/C++ linker, network access for
+the first dependency build, about 30 GB free disk, at least 32 GB RAM, and a 16 GB NVIDIA GPU for
+the default microbatch 1024.
+
 The live training directory is excluded from Git. It contains `latest.pt`, `best.pt`,
 optimizer/EMA state, metrics, diagnostics, and stage manifests.

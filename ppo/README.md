@@ -162,8 +162,13 @@ Other projects measure things differently, so the charts are a rough comparison:
 
 ## Getting started
 
-You need [uv](https://docs.astral.sh/uv/), Rust 1.88 or newer, and Python 3.12. Training needs an
-NVIDIA GPU with 8 GB of memory or more.
+You need [uv](https://docs.astral.sh/uv/), Rust 1.88 or newer, Python 3.12, Git, and a working
+C/C++ linker toolchain such as `build-essential`. The first `uv sync` needs network access to PyPI
+and the pinned `jackdaw-balatro` GitHub dependency.
+
+The default v7 microbatch 1024 requires a 16 GB NVIDIA GPU (about 13.4 GiB is already in use) and
+at least 32 GB system RAM. Reserve roughly 30 GB of disk for the environment, build files,
+checkpoints, and logs. On an 8 GB GPU, reduce the microbatch and re-benchmark before training.
 
 ```bash
 git clone https://github.com/DYHAI/Joker-Zero.git

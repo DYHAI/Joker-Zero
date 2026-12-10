@@ -148,7 +148,10 @@ and launch/progress notes are in [`training/STATUS.md`](training/STATUS.md).
 
 ## Reproduce
 
-Requirements: Python 3.12, Rust 1.88+, `uv`, and an NVIDIA GPU for training.
+Requirements: Python 3.12, Rust 1.88+, `uv`, Git, a C/C++ linker toolchain, network access for the
+first dependency build, at least 32 GB RAM, and roughly 30 GB free disk. The default v7 microbatch
+uses about 13.4 GiB of VRAM, so a 16 GB NVIDIA GPU is required; an 8 GB GPU needs a smaller
+microbatch and a new memory/throughput benchmark.
 
 ```bash
 cd ppo
@@ -322,7 +325,9 @@ benchmark 结果。
 
 ## 复现
 
-要求：Python 3.12、Rust 1.88+、`uv`，训练需要 NVIDIA GPU。
+要求：Python 3.12、Rust 1.88+、`uv`、Git、C/C++ 链接工具链，首次构建依赖时需要网络访问；
+建议至少 32 GB 内存和约 30 GB 可用磁盘。v7 默认 microbatch 1024 已占用约 13.4 GiB 显存，
+因此需要 16 GB NVIDIA GPU；8 GB GPU 必须降低 microbatch 并重新测试显存和吞吐。
 
 ```bash
 cd ppo
