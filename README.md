@@ -59,6 +59,39 @@ protocol is in [`grpo/docs/SIX_TRANSFORMER_TRAINING_PROTOCOL.md`](grpo/docs/SIX_
 and the measured tuning study is in
 [`grpo/docs/SIX_TRANSFORMER_TUNING_20261210.md`](grpo/docs/SIX_TRANSFORMER_TUNING_20261210.md).
 
+## Training process
+
+1. **Rollout:** each PPO update runs 160 parallel environments for 250 sequential decisions,
+   yielding 40,000 environment decisions. Every reset independently samples one of the 15 decks
+   and the configured Stake distribution. Completed episodes are automatically reset.
+2. **Observation and reward collection:** the Rust environment writes global features, Entity
+   tokens, exact legal-play previews, action masks, phase labels, rewards, terminal flags, and
+   episode metrics directly into preallocated buffers. Training copies these rows into pinned
+   host memory before moving microbatches to the GPU.
+3. **Two-timescale GAE:** tactical in-blind decisions and slow shop/blind/pack decisions receive
+   separate value heads and GAE traces. Macro GAE skips through tactical steps, while tactical
+   GAE cuts and bootstraps at each macro boundary.
+4. **PPO update:** advantages are standardized separately for tactical and macro decisions.
+   PPO runs for two epochs with minibatch 8,192 and gradient accumulation in microbatches of
+   1,536. Clipping, target-KL early stopping, entropy regularization, value loss, and gradient
+   clipping are applied exactly as recorded in the curriculum.
+5. **Optimization:** Muon updates hidden 2D Transformer matrices; AdamW updates embeddings,
+   norms, FiLM adapters, relation biases, and policy/value heads. EMA tracks the evaluated
+   policy.
+6. **Evaluation and selection:** the EMA model is evaluated every 50 updates in White-Orange
+   stages and every 250 updates in Gold. Each DEV-500 evaluation uses 32 fixed seeds per deck,
+   covering all 15 decks. Win rate selects `best.pt`; `latest.pt` is used for safe resume.
+7. **Checkpointing:** policy, EMA, both optimizer states, global step, update index, evaluation
+   state, LR scale, model config, observation schema, action schema, and curriculum metadata are
+   saved atomically and fsynced.
+8. **Stage progression:** each stage resumes from the immediately preceding stage's `latest.pt`
+   and trains to its global step boundary. Gold adds late-Ante Boss practice and plateau LR
+   decay; its reset sampler is 90% Gold and 10% uniformly replayed earlier stakes.
+
+The currently active formal run is `Six_Tranformer_Rep-v1-20261210`. Its exact generated
+configuration is committed in [`training/curriculum_config.json`](training/curriculum_config.json),
+and launch/progress notes are in [`training/STATUS.md`](training/STATUS.md).
+
 ## Reproduce
 
 Requirements: Python 3.12, Rust 1.88+, `uv`, and an NVIDIA GPU for training.
@@ -152,6 +185,35 @@ benchmark 结果。
 [`grpo/docs/SIX_TRANSFORMER_TRAINING_PROTOCOL.md`](grpo/docs/SIX_TRANSFORMER_TRAINING_PROTOCOL.md)，
 实测调参研究见
 [`grpo/docs/SIX_TRANSFORMER_TUNING_20261210.md`](grpo/docs/SIX_TRANSFORMER_TUNING_20261210.md)。
+
+## 训练流程
+
+1. **Rollout：** 每次 PPO update 使用 160 个并行环境，每个环境连续决策 250 步，共收集
+   40,000 个环境决策。每次 reset 都会独立采样 15 个牌组之一和当前阶段配置的 Stake 分布；
+   结束的 episode 自动 reset。
+2. **观测与奖励收集：** Rust 环境把全局特征、Entity token、合法出牌精确预览、动作 mask、
+   阶段标签、reward、终止标记和 episode 指标直接写入预分配 buffer。训练先复制到 pinned
+   host memory，再按 microbatch 搬到 GPU。
+3. **Two-timescale GAE：** blind 内的 tactical 动作与 shop/blind/pack 的 macro 动作使用独立
+   value head 和 GAE trace。Macro GAE 跨过中间 tactical 步；Tactical GAE 在 macro 边界切断
+   并 bootstrap。
+4. **PPO 更新：** tactical 与 macro advantage 分别标准化。PPO 训练 2 epochs，minibatch 为
+   8,192，并用 1,536 microbatch 做梯度累积；同时应用 clipping、target-KL 提前停止、
+   entropy、value loss 和 gradient clipping。
+5. **优化器：** Muon 更新 Transformer 隐藏二维矩阵；AdamW 更新 embedding、norm、FiLM
+   adapter、relation bias 和 policy/value heads。EMA 保存用于评估和选模的平滑策略。
+6. **评估与选模：** White–Orange 阶段每 50 updates 评估一次，Gold 每 250 updates 评估一次。
+   每次在 DEV-500 上固定抽取每个牌组 32 个 seed，覆盖全部 15 个牌组。按胜率选择
+   `best.pt`，`latest.pt` 用于安全恢复。
+7. **Checkpoint：** 原子保存并 fsync policy、EMA、两个 optimizer state、global step、
+   update index、评估状态、LR scale、model config、observation schema、action schema 和课程元数据。
+8. **阶段切换：** 每个阶段只从上一阶段 `latest.pt` 继续，并训练到自己的全局 step 边界。
+   Gold 阶段增加高 Ante Boss practice 和 plateau LR decay；reset 采样为 90% Gold +
+   10% 均匀重放的早期 Stake。
+
+当前正式运行名为 `Six_Tranformer_Rep-v1-20261210`。完整生成配置已提交到
+[`training/curriculum_config.json`](training/curriculum_config.json)，启动和进度记录见
+[`training/STATUS.md`](training/STATUS.md)。
 
 ## 复现
 
