@@ -9,9 +9,11 @@
 - White-stage Muon/Adam LR: `2e-3 / 1e-3`
 - Curriculum: White through Gold, 90/10 current-to-earlier Stake replay after White
 - Runtime: NVIDIA RTX 5060 Ti 16 GB
-- Last recorded progress: 120,000 / 300,000,000 decisions
-- Last recorded White-stage metrics: mean Ante 1.0004, mean rounds 0.0231, KL 0.00855,
-  value ECE 0.00142
+- Last recorded progress: 200,000 / 300,000,000 decisions (update 5)
+- Last recorded White-stage metrics: mean Ante 1.0046, mean rounds 0.0527, KL 0.00398,
+  value ECE 0.00209
+- Live configuration SHA-256:
+  `a764bd87416a2b9ce7da091ef04648f03d515358beca658cd7c143f5bb353e73`
 
 The live run directory is intentionally not committed. Checkpoints and final evaluation artifacts
 will be published separately after validated training milestones.
