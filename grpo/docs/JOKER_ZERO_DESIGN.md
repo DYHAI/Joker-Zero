@@ -105,12 +105,12 @@ The formal curriculum trains one model from scratch for all 15 decks:
 | Stage | Stake | Train until |
 | --- | --- | ---: |
 | White | 100% White | 10M decisions |
-| Red | 100% Red | 20M |
-| Green | 100% Green | 30M |
-| Black | 100% Black | 40M |
-| Blue | 100% Blue | 50M |
-| Purple | 100% Purple | 60M |
-| Orange | 100% Orange | 70M |
+| Red | 90% Red + 10% White | 20M |
+| Green | 90% Green + 10% White/Red | 30M |
+| Black | 90% Black + 10% White-Green | 40M |
+| Blue | 90% Blue + 10% White-Black | 50M |
+| Purple | 90% Purple + 10% White-Blue | 60M |
+| Orange | 90% Orange + 10% White-Purple | 70M |
 | Gold | 90% Gold + 10% easier stakes | 300M |
 
 Every stage samples all 15 decks, and each stage resumes from the immediately preceding stage's

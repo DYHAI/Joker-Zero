@@ -66,12 +66,12 @@ The exact 300M-decision curriculum used by the current run is:
 | Stage | Target Stake behavior | Train until | Evaluation / save cadence |
 | --- | --- | ---: | ---: |
 | White | 100% White, all 15 decks | 10M | every 50 updates |
-| Red | 100% Red, all 15 decks | 20M | every 50 updates |
-| Green | 100% Green, all 15 decks | 30M | every 50 updates |
-| Black | 100% Black, all 15 decks | 40M | every 50 updates |
-| Blue | 100% Blue, all 15 decks | 50M | every 50 updates |
-| Purple | 100% Purple, all 15 decks | 60M | every 50 updates |
-| Orange | 100% Orange, all 15 decks | 70M | every 50 updates |
+| Red | 90% Red + 10% White, all 15 decks | 20M | every 50 updates |
+| Green | 90% Green + 10% White/Red, all 15 decks | 30M | every 50 updates |
+| Black | 90% Black + 10% White-Green, all 15 decks | 40M | every 50 updates |
+| Blue | 90% Blue + 10% White-Black, all 15 decks | 50M | every 50 updates |
+| Purple | 90% Purple + 10% White-Blue, all 15 decks | 60M | every 50 updates |
+| Orange | 90% Orange + 10% White-Purple, all 15 decks | 70M | every 50 updates |
 | Gold | 90% Gold + 10% uniform White-Orange | 300M | every 250 updates |
 
 ### Mixed-deck training
@@ -244,12 +244,12 @@ benchmark 结果。
 | 阶段 | 目标 Stake 行为 | 训练到 | 评估/保存频率 |
 | --- | --- | ---: | ---: |
 | White | 100% White，全部 15 牌组 | 10M | 每 50 updates |
-| Red | 100% Red，全部 15 牌组 | 20M | 每 50 updates |
-| Green | 100% Green，全部 15 牌组 | 30M | 每 50 updates |
-| Black | 100% Black，全部 15 牌组 | 40M | 每 50 updates |
-| Blue | 100% Blue，全部 15 牌组 | 50M | 每 50 updates |
-| Purple | 100% Purple，全部 15 牌组 | 60M | 每 50 updates |
-| Orange | 100% Orange，全部 15 牌组 | 70M | 每 50 updates |
+| Red | 90% Red + 10% White，全部 15 牌组 | 20M | 每 50 updates |
+| Green | 90% Green + 10% White/Red，全部 15 牌组 | 30M | 每 50 updates |
+| Black | 90% Black + 10% White–Green，全部 15 牌组 | 40M | 每 50 updates |
+| Blue | 90% Blue + 10% White–Black，全部 15 牌组 | 50M | 每 50 updates |
+| Purple | 90% Purple + 10% White–Blue，全部 15 牌组 | 60M | 每 50 updates |
+| Orange | 90% Orange + 10% White–Purple，全部 15 牌组 | 70M | 每 50 updates |
 | Gold | 90% Gold + 10% 均匀 White–Orange | 300M | 每 250 updates |
 
 ### 15 牌组混训

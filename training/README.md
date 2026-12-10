@@ -22,8 +22,9 @@ Orange  ->  70M
 Gold    -> 300M
 ```
 
-All stages sample all 15 decks. Gold uses 90% Gold Stake plus 10% uniformly replayed White-Orange
-stakes.
+All stages sample all 15 decks. White uses 100% White; every later stage uses 90% of its current
+Stake plus 10% uniformly replayed earlier stakes. Gold therefore uses 90% Gold plus 10%
+White-Orange.
 
 The live training directory is excluded from Git. It contains `latest.pt`, `best.pt`,
 optimizer/EMA state, metrics, diagnostics, and stage manifests.

@@ -21,9 +21,19 @@ GOLD_BUDGET = TOTAL_BUDGET - 7 * STAGE_BUDGET
 STAGE_NAMES = ("white", "red", "green", "black", "blue", "purple", "orange", "gold")
 
 
+def stake_mixed_stakes(stage: int) -> tuple[int, ...]:
+    """Sample 90% at the current stake and 10% uniformly across all easier stakes."""
+    if not 1 <= stage <= 8:
+        raise ValueError("stage must be in 1..8")
+    if stage == 1:
+        return (1,)
+    easier = tuple(range(1, stage))
+    return easier + (stage,) * (9 * len(easier))
+
+
 def gold_mixed_stakes() -> tuple[int, ...]:
-    """Sample exactly 90% Gold and 10% earlier-stake replay on resets."""
-    return (1, 2, 3, 4, 5, 6, 7) + (8,) * 63
+    """Backward-compatible Gold sampler alias."""
+    return stake_mixed_stakes(8)
 
 
 def validate_schedule() -> None:
@@ -32,12 +42,6 @@ def validate_schedule() -> None:
         raise ValueError("the curriculum expects 40,000 decisions per PPO update")
     if GOLD_BUDGET != 230_000_000:
         raise ValueError("Gold must add exactly 230M decisions after the first seven stakes")
-
-    mix = gold_mixed_stakes()
-    if len(mix) != 70 or mix.count(8) / len(mix) != 0.9:
-        raise ValueError("Gold mix must be exactly 90% Gold and 10% earlier stakes")
-    if set(mix) != set(range(1, 9)):
-        raise ValueError("Gold mix must replay every earlier stake")
 
     for stage, name in enumerate(STAGE_NAMES, start=1):
         expected_step = stage * STAGE_BUDGET if stage < 8 else TOTAL_BUDGET
@@ -53,7 +57,11 @@ def validate_schedule() -> None:
         if (cfg.n_layers, cfg.n_heads, cfg.d_ff, cfg.d_subset) != (6, 4, 672, 64):
             raise ValueError(f"{name} stage architecture does not match Six_Tranformer_Rep")
 
-        expected_stakes = gold_mixed_stakes() if stage == 8 else (stage,)
+        expected_stakes = stake_mixed_stakes(stage)
+        if stage > 1 and cfg.stakes.count(stage) * 10 != len(cfg.stakes) * 9:
+            raise ValueError(f"{name} stage must sample its own stake exactly 90%")
+        if any(expected_stakes.count(stake) != 1 for stake in range(1, stage)):
+            raise ValueError(f"{name} stage must replay every easier stake equally")
         if cfg.stakes != expected_stakes:
             raise ValueError(f"{name} stage has an unexpected stake sampler")
 
@@ -83,7 +91,7 @@ def stage_config(stage: int, run_dir: Path, *, seed: int) -> TrainConfig:
         num_threads=16,
         rollout_steps=250,
         back_keys=ALL_BACK_KEYS,
-        stakes=gold_mixed_stakes() if is_gold else (stage,),
+        stakes=stake_mixed_stakes(stage),
         total_steps=target_step,
         minibatch_size=8192,
         # The effect-interaction biases add live score tensors in every block. On a 16 GiB
@@ -156,6 +164,10 @@ def curriculum_schedule(run_dir: Path) -> dict[str, Any]:
         "decisions_per_update": DECISIONS_PER_UPDATE,
         "total_budget": TOTAL_BUDGET,
         "gold_mixed_stakes": list(gold_mixed_stakes()),
+        "stake_mixes": {
+            name: list(stake_mixed_stakes(stage))
+            for stage, name in enumerate(STAGE_NAMES, start=1)
+        },
         "stages": [
             asdict(
                 stage_config(

@@ -46,6 +46,7 @@ from prnt.Six_Tranformer_Rep.curriculum import (
     gold_mixed_stakes,
     stage_config,
     stage_run_dir,
+    stake_mixed_stakes,
     validate_schedule,
 )
 from prnt.Six_Tranformer_Rep.model import (
@@ -542,7 +543,10 @@ def test_curriculum_budget_and_checkpoint_loader(tmp_path: Path) -> None:
         assert cfg.back_keys == ALL_BACK_KEYS
         assert len(cfg.back_keys) == 15
         assert cfg.eval_all_decks
-        assert cfg.stakes == (gold_mixed_stakes() if stage == 8 else (stage,))
+        assert cfg.stakes == stake_mixed_stakes(stage)
+        if stage > 1:
+            assert cfg.stakes.count(stage) * 10 == len(cfg.stakes) * 9
+            assert all(cfg.stakes.count(easier) == 1 for easier in range(1, stage))
     assert stage_config(1, tmp_path, seed=42).lr_muon == 1.0e-3
     assert stage_config(1, tmp_path, seed=42).lr_adam == 5.0e-4
     assert stage_config(1, tmp_path, seed=42).microbatch_size == 1536

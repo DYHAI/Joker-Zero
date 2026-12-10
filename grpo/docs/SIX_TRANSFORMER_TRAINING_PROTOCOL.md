@@ -64,12 +64,12 @@ curriculum. Entropy is `0.003 / 0.004` on White and Red, then anneals.
 | Stage | Stake mixture | Train until | Muon / Adam LR |
 | --- | --- | ---: | ---: |
 | White | 100% White | 10M | `1e-3 / 5e-4` |
-| Red | 100% Red | 20M | `5e-4 / 2.5e-4` |
-| Green | 100% Green | 30M | `4e-4 / 2e-4` |
-| Black | 100% Black | 40M | `3.5e-4 / 1.75e-4` |
-| Blue | 100% Blue | 50M | `3e-4 / 1.5e-4` |
-| Purple | 100% Purple | 60M | `2.75e-4 / 1.375e-4` |
-| Orange | 100% Orange | 70M | `2.5e-4 / 1.25e-4` |
+| Red | 90% Red + 10% White | 20M | `5e-4 / 2.5e-4` |
+| Green | 90% Green + 10% White/Red | 30M | `4e-4 / 2e-4` |
+| Black | 90% Black + 10% White-Green | 40M | `3.5e-4 / 1.75e-4` |
+| Blue | 90% Blue + 10% White-Black | 50M | `3e-4 / 1.5e-4` |
+| Purple | 90% Purple + 10% White-Blue | 60M | `2.75e-4 / 1.375e-4` |
+| Orange | 90% Orange + 10% White-Purple | 70M | `2.5e-4 / 1.25e-4` |
 | Gold | 90% Gold + 10% uniform White-Orange | 300M | `2e-4 / 1e-4` |
 
 All stages sample all 15 standard decks. Each stage resumes only from the immediately preceding
