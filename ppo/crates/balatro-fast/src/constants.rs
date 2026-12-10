@@ -250,7 +250,7 @@ pub const D_CONTENT: usize = 32;
 pub const CONTENT_ROWS: usize = NUM_CENTERS + 1;
 
 // Fixed token zone slices inside MAX_TOKENS = 66.
-pub const MAX_HAND_TOKENS: usize = 24;
+pub const MAX_HAND_TOKENS: usize = 48;
 pub const MAX_JOKER_TOKENS: usize = 12;
 pub const MAX_CONSUMABLE_TOKENS: usize = 6;
 pub const MAX_SHOP_CARD_TOKENS: usize = 6;
@@ -259,13 +259,13 @@ pub const MAX_BOOSTER_TOKENS: usize = 4;
 pub const MAX_PACK_TOKENS: usize = 6;
 
 pub const TOK_HAND_START: usize = 0;
-pub const TOK_JOKER_START: usize = TOK_HAND_START + MAX_HAND_TOKENS; // 24
-pub const TOK_CONSUMABLE_START: usize = TOK_JOKER_START + MAX_JOKER_TOKENS; // 36
-pub const TOK_SHOP_CARD_START: usize = TOK_CONSUMABLE_START + MAX_CONSUMABLE_TOKENS; // 42
-pub const TOK_VOUCHER_START: usize = TOK_SHOP_CARD_START + MAX_SHOP_CARD_TOKENS; // 48
-pub const TOK_BOOSTER_START: usize = TOK_VOUCHER_START + MAX_VOUCHER_TOKENS; // 56
-pub const TOK_PACK_START: usize = TOK_BOOSTER_START + MAX_BOOSTER_TOKENS; // 60
-pub const MAX_TOKENS: usize = TOK_PACK_START + MAX_PACK_TOKENS; // 66
+pub const TOK_JOKER_START: usize = TOK_HAND_START + MAX_HAND_TOKENS; // 48
+pub const TOK_CONSUMABLE_START: usize = TOK_JOKER_START + MAX_JOKER_TOKENS; // 60
+pub const TOK_SHOP_CARD_START: usize = TOK_CONSUMABLE_START + MAX_CONSUMABLE_TOKENS; // 66
+pub const TOK_VOUCHER_START: usize = TOK_SHOP_CARD_START + MAX_SHOP_CARD_TOKENS; // 72
+pub const TOK_BOOSTER_START: usize = TOK_VOUCHER_START + MAX_VOUCHER_TOKENS; // 80
+pub const TOK_PACK_START: usize = TOK_BOOSTER_START + MAX_BOOSTER_TOKENS; // 84
+pub const MAX_TOKENS: usize = TOK_PACK_START + MAX_PACK_TOKENS; // 90
 
 // Token kind IDs.
 pub const KIND_PAD: i16 = 0;
@@ -277,7 +277,7 @@ pub const KIND_VOUCHER: i16 = 5;
 pub const KIND_BOOSTER: i16 = 6;
 pub const KIND_PACK_CARD: i16 = 7;
 
-// Fixed semantic action space offsets (total = 1397).
+// Fixed semantic action space offsets (total = 1445).
 pub const ACT_PLAY_START: usize = 0;
 pub const ACT_DISCARD_START: usize = ACT_PLAY_START + NUM_SUBSETS; // 637
 
@@ -305,17 +305,17 @@ pub const ACT_USE_CONSUMABLE_START: usize = ACT_SELL_CONSUMABLE_START + MAX_CONS
 
 // Pure-RL learned ordering actions (34): adjacent swaps cover all permutations.
 pub const ACT_SWAP_JOKER_RIGHT_START: usize = ACT_USE_CONSUMABLE_START + MAX_CONSUMABLE_TOKENS; // 1337 (+11)
-pub const ACT_SWAP_HAND_RIGHT_START: usize = ACT_SWAP_JOKER_RIGHT_START + (MAX_JOKER_TOKENS - 1); // 1348 (+23)
+pub const ACT_SWAP_HAND_RIGHT_START: usize = ACT_SWAP_JOKER_RIGHT_START + (MAX_JOKER_TOKENS - 1); // 1348 (+47)
 
-// Consumable / pack card-targeting sub-phase (24 targets + Confirm + Cancel).
-pub const ACT_TARGET_CARD_START: usize = ACT_SWAP_HAND_RIGHT_START + (MAX_HAND_TOKENS - 1); // 1371
-pub const ACT_CONFIRM_TARGET: usize = ACT_TARGET_CARD_START + MAX_HAND_TOKENS; // 1395
-pub const ACT_CANCEL_TARGET: usize = ACT_CONFIRM_TARGET + 1; // 1396
+// Consumable / pack card-targeting sub-phase (48 targets + Confirm + Cancel).
+pub const ACT_TARGET_CARD_START: usize = ACT_SWAP_HAND_RIGHT_START + (MAX_HAND_TOKENS - 1); // 1395
+pub const ACT_CONFIRM_TARGET: usize = ACT_TARGET_CARD_START + MAX_HAND_TOKENS; // 1443
+pub const ACT_CANCEL_TARGET: usize = ACT_CONFIRM_TARGET + 1; // 1444
 
-pub const ACTION_DIM: usize = ACT_CANCEL_TARGET + 1; // 1397
+pub const ACTION_DIM: usize = ACT_CANCEL_TARGET + 1; // 1445
 
-const _: () = assert!(MAX_TOKENS == 66);
-const _: () = assert!(ACTION_DIM == 1397);
+const _: () = assert!(MAX_TOKENS == 90);
+const _: () = assert!(ACTION_DIM == 1445);
 
 /// One canonical 1..=5 card subset within `0..HAND_WINDOW`.
 #[derive(Clone, Copy, Debug)]

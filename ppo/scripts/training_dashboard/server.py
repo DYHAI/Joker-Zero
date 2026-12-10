@@ -538,7 +538,7 @@ def main() -> None:
     parser.add_argument(
         "--run-dir",
         type=Path,
-        default=Path("runs/Six_Tranformer_Rep-v6-20261210"),
+        default=Path("runs/Six_Tranformer_Rep-v7-20261210"),
     )
     parser.add_argument("--host", default="127.0.0.1")
     parser.add_argument("--port", type=int, default=8772)

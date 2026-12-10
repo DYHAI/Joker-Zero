@@ -80,7 +80,7 @@ from prnt.model import HAND_SLICE, NUM_KINDS, NUM_SLOTS, BalatroEntityNet, Model
 NUM_STAKES = 8
 NUM_DECKS_WITH_FALLBACK = 16
 SEMANTIC_EFFECT_DIM = 28
-OBSERVATION_SCHEMA_VERSION = 6
+OBSERVATION_SCHEMA_VERSION = 7
 if len(CARD_FEATURE_NAMES) != D_TOKEN:
     raise RuntimeError(
         f"card feature schema has {len(CARD_FEATURE_NAMES)} names, Rust emits {D_TOKEN}"
@@ -588,7 +588,7 @@ class SixTransformerRepNet(BalatroEntityNet):
     def experiment_config(self) -> dict[str, Any]:
         return {
             "architecture": "six_transformer_rep_lossless_public_context_fixed_loop",
-            "implementation_revision": 2,
+            "implementation_revision": 3,
             "model_class": type(self).__name__,
             "model_config": asdict(self.cfg),
             "observation_schema": {

@@ -101,17 +101,33 @@ choice, not a claim that larger learning rates are universally better.
 
 - Environments / threads: `160 / 16`
 - Rollout / update: `250 x 160 = 40,000 decisions`
-- PPO epochs / minibatch / microbatch: `2 / 8192 / 1280`
+- PPO epochs / minibatch / microbatch: `2 / 8192 / 1024`
 - Muon / Adam LR, fixed through every curriculum stage: `2e-3 / 1e-3`
 - Entropy tactical / macro: `0.003 / 0.004`
 - Target KL: `0.025`
 - Clip epsilon / max grad norm: `0.2 / 1.0`
 - EMA decay: `0.995`
-- Entity slots: `66`
-- Action space: `1397`
+- Entity slots: `90`
+- Action space: `1445`
 
 Later-stage entropy, target KL, and the 300M-stage boundaries remain those in the curriculum
 preset. Learning rate is intentionally fixed through all stages.
+
+## Hand-48 / 90-token v7 benchmark
+
+The engine produced legal states above 24 hand cards. Lossless fixed-capacity encoding was expanded
+to 48 hand slots, producing 90 entity tokens and 1,445 actions.
+
+| Microbatch | Peak allocated VRAM | Peak reserved VRAM | Steady PPO throughput |
+| ---: | ---: | ---: | ---: |
+| 512 | 6.28 GiB | 6.30 GiB | 2,574 states/s |
+| 768 | 9.34 GiB | 9.38 GiB | 2,793 states/s |
+| 896 | 10.87 GiB | 10.90 GiB | 3,395 states/s |
+| 1024 | 12.40 GiB | 12.45 GiB | 3,400 states/s |
+| 1280 | OOM | OOM | OOM |
+
+Chosen value: **1024**. It matches 8,192 exactly, avoids a tail microbatch shape, reaches the
+measured throughput plateau, and leaves roughly 3 GiB of VRAM for training-side allocations.
 
 ## Post-training audit fixes
 

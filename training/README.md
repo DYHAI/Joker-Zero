@@ -3,7 +3,7 @@
 The checked-in `curriculum_config.json` is the exact configuration generated for:
 
 ```text
-runs/Six_Tranformer_Rep-v6-20261210
+runs/Six_Tranformer_Rep-v7-20261210
 ```
 
 It records all eight stages, stake mixtures, deck lists, seeds, learning rates, entropy

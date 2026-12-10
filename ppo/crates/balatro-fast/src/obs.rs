@@ -800,7 +800,7 @@ pub fn encode_obs(
         );
     }
 
-    // 2) Jokers [TOK_JOKER_START..TOK_JOKER_START+12] — ORDERED zone.
+    // 2) Jokers [TOK_JOKER_START..TOK_JOKER_START+MAX_JOKER_TOKENS] — ORDERED zone.
     for (i, card) in gs.areas.jokers().iter().take(MAX_JOKER_TOKENS).enumerate() {
         let t = TOK_JOKER_START + i;
         encode_card_token(

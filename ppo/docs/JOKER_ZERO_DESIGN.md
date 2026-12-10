@@ -48,8 +48,8 @@ The appended context includes:
 
 ### Entity observations
 
-Joker-Zero uses 66 Entity slots rather than 54 and 46 dynamic card features rather than 32.
-The added capacity covers eight simultaneous Voucher candidates and up to 24 hand cards without
+Joker-Zero uses 90 Entity slots rather than 54 and 46 dynamic card features rather than 32.
+The added capacity covers eight simultaneous Voucher candidates and up to 48 hand cards without
 silently truncating a legal state.
 
 Important dynamic card fields that are explicit in Joker-Zero include:
@@ -126,7 +126,7 @@ Joker-Zero adds or hardens:
 - capacity assertions instead of silent slot truncation;
 - a shared Rust source of truth for action and token offsets;
 - live/replay evaluators using the same strict checkpoint loader as training;
-- eight Voucher slots/actions, 24 hand slots, and a 1,397-action space;
+- eight Voucher slots/actions, 48 hand slots, and a 1,445-action space;
 - full public deck and Tag-set preservation;
 - hidden deck/RNG resampling tests that require byte-identical observations;
 - three consecutive full regression runs before formal training.
@@ -135,7 +135,7 @@ Joker-Zero adds or hardens:
 
 Production-shape tuning selected:
 
-- microbatch 1280: near-maximum throughput with safe VRAM headroom for the 66-token sequence;
+- microbatch 1024 was selected for the 90-token sequence;
 - fixed Muon/Adam LR `2e-3 / 1e-3` through every stage;
 - tactical/macro entropy `0.003 / 0.004`;
 - target KL `0.025`;

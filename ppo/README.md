@@ -176,7 +176,7 @@ uv run pytest  # runs the tests (about 20 seconds)
 
 ```bash
 uv run python -m prnt.Six_Tranformer_Rep.curriculum \
-  --run-dir runs/Six_Tranformer_Rep-v6-20261210
+  --run-dir runs/Six_Tranformer_Rep-v7-20261210
 ```
 
 This starts the formal from-scratch curriculum: all 15 decks progress through White, Red, Green,
@@ -186,7 +186,7 @@ rates `2e-3 / 1e-3`; saved-state late-Ante replay and Boss Practice are disabled
 ### Evaluate
 
 ```bash
-uv run python scripts/eval_matrix.py runs/Six_Tranformer_Rep-v6-20261210/latest.pt --no-ema \
+uv run python scripts/eval_matrix.py runs/Six_Tranformer_Rep-v7-20261210/latest.pt --no-ema \
   --split final --stake-seeds 0 --deck-seeds 100 --gold-deck-seeds 200
 ```
 

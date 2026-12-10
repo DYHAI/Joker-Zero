@@ -477,7 +477,7 @@ def describe_action(
     snapshot: dict[str, Any],
     play_previews: np.ndarray | None = None,
 ) -> dict[str, Any]:
-    """Decode any action ID in `0..1396` into a crisp human-readable description."""
+    """Decode any compiled action ID into a crisp human-readable description."""
     areas = snapshot.get("areas") or {}
     hand = areas.get("hand") or []
     jokers = areas.get("jokers") or []
@@ -704,7 +704,7 @@ def describe_action(
         base.update(kind="order", label=label, hand_indices=[idx, idx + 1])
         return base
 
-    # 6. Consumable targeting (1371..1396)
+    # 6. Card targeting (target slots + Confirm + Cancel)
     if ACT_TARGET_CARD_START <= action_id < ACT_CONFIRM_TARGET:
         idx = action_id - ACT_TARGET_CARD_START
         card_lbl = _short_playing_card(hand[idx]) if idx < len(hand) else f"#{idx + 1}"

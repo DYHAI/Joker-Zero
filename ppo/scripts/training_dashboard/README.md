@@ -5,7 +5,7 @@ Live browser view for a `Six_Tranformer_Rep` curriculum run.
 ```bash
 cd ppo
 .venv/bin/python scripts/training_dashboard/server.py \
-  --run-dir runs/Six_Tranformer_Rep-v6-20261210 \
+  --run-dir runs/Six_Tranformer_Rep-v7-20261210 \
   --port 8772
 ```
 

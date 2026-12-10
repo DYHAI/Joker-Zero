@@ -83,7 +83,7 @@ from prnt.model import BalatroEntityNet, ModelConfig
 
 
 def test_action_id_translation_all_families() -> None:
-    """Every action family in 0..1396 translates identically to the Rust action constants."""
+    """Every action family translates identically to the Rust action constants."""
     membership, _ = load_subset_table()
 
     # PlayHand (0..636) and Discard (637..1273) match Rust's SUBSETS table 100%.

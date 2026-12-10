@@ -87,8 +87,8 @@ def stage_config(stage: int, run_dir: Path, *, seed: int) -> TrainConfig:
         stakes=stake_mixed_stakes(stage),
         total_steps=target_step,
         minibatch_size=8192,
-        # 1280 is within 0.5% of measured peak throughput and leaves safe optimizer headroom.
-        microbatch_size=1280,
+        # 1024 matches 8192's exact microbatch divisor and remains below measured VRAM limits.
+        microbatch_size=1024,
         ppo_epochs=2,
         d_model=256,
         n_layers=6,

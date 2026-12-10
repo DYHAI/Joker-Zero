@@ -157,8 +157,8 @@ def test_semantic_model_forward_backward_condition_and_metadata() -> None:
     assert metadata["observation_schema"]["token_features"] == D_TOKEN
     assert metadata["observation_schema"]["card_feature_names"] == list(CARD_FEATURE_NAMES)
     assert metadata["observation_schema"]["global_features"] == D_GLOBAL == 1315
-    assert metadata["observation_schema"]["action_dim"] == ACTION_DIM == 1397
-    assert metadata["implementation_revision"] == 2
+    assert metadata["observation_schema"]["action_dim"] == ACTION_DIM == 1445
+    assert metadata["implementation_revision"] == 3
     assert metadata["joker_relative_bias"]["offsets"] == 2 * MAX_JOKER_TOKENS - 1
     assert metadata["observation_schema"]["global_core_features"] == GLOBAL_CORE_FEATURES
     assert len(GLOBAL_CONTEXT_FEATURE_NAMES) == GLOBAL_CORE_FEATURES - 272
@@ -565,7 +565,7 @@ def test_curriculum_budget_and_checkpoint_loader(tmp_path: Path) -> None:
             assert all(cfg.stakes.count(easier) == 1 for easier in range(1, stage))
     assert stage_config(1, tmp_path, seed=42).lr_muon == 2.0e-3
     assert stage_config(1, tmp_path, seed=42).lr_adam == 1.0e-3
-    assert stage_config(1, tmp_path, seed=42).microbatch_size == 1280
+    assert stage_config(1, tmp_path, seed=42).microbatch_size == 1024
     assert (
         stage_config(8, tmp_path, seed=42).total_steps
         - stage_config(7, tmp_path, seed=42).total_steps
@@ -986,4 +986,4 @@ def test_policy_loaders_reject_top_level_model_class_mismatch(tmp_path: Path) ->
 
 def test_production_parameter_budget_is_frozen() -> None:
     model = SixTransformerRepNet()
-    assert sum(parameter.numel() for parameter in model.parameters()) == 8_283_928
+    assert sum(parameter.numel() for parameter in model.parameters()) == 8_290_072

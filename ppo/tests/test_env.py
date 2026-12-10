@@ -173,6 +173,26 @@ def test_snapshot_and_restore() -> None:
     assert env.state_hash(0) == h1
 
 
+def test_hand_capacity_above_legacy_24_slots_is_lossless() -> None:
+    game = Game.new("b_painted", stake=1, seed="CAPTEST")
+    for _ in range(10):
+        game.debug_add("j_troubadour", edition="negative")
+    game.step(SelectBlind())
+    assert len(game.hand) == 30
+
+    env = FastBalatroVecEnv(
+        num_envs=1,
+        back_keys=["b_painted"],
+        stakes=[1],
+        num_threads=1,
+        auto_reset=False,
+    )
+    env.reset()
+    env.restore_and_encode(0, game._g.snapshot(), resample_seed=123)
+    assert int(env.tok_valid[0, :MAX_HAND_TOKENS].sum()) == len(game.hand)
+    assert int(env.action_mask[0, ACT_SWAP_HAND_RIGHT_START : ACT_TARGET_CARD_START].sum()) > 0
+
+
 def test_parallel_rollout_stress_no_nans_or_deadlocks() -> None:
     rng = np.random.default_rng(7)
     n_envs = 16

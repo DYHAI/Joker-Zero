@@ -9,13 +9,13 @@ order, RNG streams, face-down identities, and event-local mutation flags must re
 | Channel | Shape per environment | Consumer |
 | --- | --- | --- |
 | `global_feats` | `1315 float32` | scalar context, a 128-slot deck set, and ordered Tag records |
-| `tok_valid` | `66 bool` | key-padding mask and pointer-action validity |
-| `tok_kind` | `66 int16` | entity-kind embedding |
-| `tok_center` | `66 int16` | center embedding plus static content projection |
-| `tok_slot` | `66 int16` | ordered Joker slot only; Hand is treated as a set |
-| `tok_feats` | `66 x 46 float32` | dynamic card projection plus semantic effect tags |
+| `tok_valid` | `90 bool` | key-padding mask and pointer-action validity |
+| `tok_kind` | `90 int16` | entity-kind embedding |
+| `tok_center` | `90 int16` | center embedding plus static content projection |
+| `tok_slot` | `90 int16` | ordered Joker slot only; Hand is treated as a set |
+| `tok_feats` | `90 x 46 float32` | dynamic card projection plus semantic effect tags |
 | `play_previews` | `637 x 16 float32` | exact play-subset scoring head |
-| `action_mask` | `1397 bool` | strict legal-action masking |
+| `action_mask` | `1445 bool` | strict legal-action masking |
 
 Both the global vector and every token-feature column participate in a gradient of the policy and
 value heads. A regression test verifies this rather than relying on visual inspection.

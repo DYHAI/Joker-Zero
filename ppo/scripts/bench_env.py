@@ -11,7 +11,7 @@ import time
 import numpy as np
 import torch
 
-from prnt.env import FastBalatroVecEnv
+from prnt.env import MAX_TOKENS, FastBalatroVecEnv
 
 
 def bench_env(
@@ -53,7 +53,7 @@ def bench_gpu_bf16() -> None:
         print("CUDA not available; skipping GPU check.")
         return
     device = torch.device("cuda")
-    x = torch.randn(512, 66, 256, device=device, dtype=torch.bfloat16)
+    x = torch.randn(512, MAX_TOKENS, 256, device=device, dtype=torch.bfloat16)
     encoder = torch.nn.TransformerEncoder(
         torch.nn.TransformerEncoderLayer(
             d_model=256,
@@ -80,7 +80,7 @@ def bench_gpu_bf16() -> None:
     name = torch.cuda.get_device_name(0)
     throughput = 512 / (dt / iters)
     print(
-        f"GPU ({name}): 6-layer bf16 Transformer [512, 66, 256] = "
+        f"GPU ({name}): 6-layer bf16 Transformer [512, {MAX_TOKENS}, 256] = "
         f"{ms:.2f} ms/fwd ({throughput:,.0f} states/sec)"
     )
 
