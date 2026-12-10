@@ -75,6 +75,19 @@ curriculum. Entropy is `0.003 / 0.004` on White and Red, then anneals.
 All stages sample all 15 standard decks. Each stage resumes only from the immediately preceding
 stage's `latest.pt`.
 
+### Mixed-deck execution
+
+Every stage uses the same 15-deck list. At each environment reset, the environment independently
+samples one deck uniformly from the list and separately samples a Stake according to the current
+stage. This applies to initial resets and automatic episode resets.
+
+The sampler is deterministic for a fixed environment seed and each parallel environment has its
+own RNG stream. A 40,000-decision PPO update therefore contains interleaved trajectories from all
+decks in proportions determined by episode lengths, rather than separate per-deck updates.
+
+Each evaluation still reports every deck separately using fixed seeds, and the all-deck score is
+the aggregate of those 15 evaluations.
+
 ## Evaluation and checkpoints
 
 - White-Orange: evaluate every 50 updates (2M decisions), 32 seeds per deck.

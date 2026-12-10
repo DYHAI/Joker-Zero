@@ -116,6 +116,11 @@ The formal curriculum trains one model from scratch for all 15 decks:
 Every stage samples all 15 decks, and each stage resumes from the immediately preceding stage's
 `latest.pt`. Gold uses late-Ante Boss practice and plateau LR decay.
 
+Deck mixing is episode-level and uniform: every initial or automatic reset samples one of the 15
+decks independently of the Stake sampler. Rollouts therefore interleave all decks within each
+PPO update instead of training them in separate deck-specific stages. Evaluation remains split
+by deck so aggregate improvements cannot mask a regression on a specific deck.
+
 ## 6. Reliability and reproducibility work
 
 Joker-Zero adds or hardens:

@@ -59,7 +59,58 @@ protocol is in [`grpo/docs/SIX_TRANSFORMER_TRAINING_PROTOCOL.md`](grpo/docs/SIX_
 and the measured tuning study is in
 [`grpo/docs/SIX_TRANSFORMER_TUNING_20261210.md`](grpo/docs/SIX_TRANSFORMER_TUNING_20261210.md).
 
-## Training process
+## Curriculum execution
+
+The exact 300M-decision curriculum used by the current run is:
+
+| Stage | Target Stake behavior | Train until | Evaluation / save cadence |
+| --- | --- | ---: | ---: |
+| White | 100% White, all 15 decks | 10M | every 50 updates |
+| Red | 100% Red, all 15 decks | 20M | every 50 updates |
+| Green | 100% Green, all 15 decks | 30M | every 50 updates |
+| Black | 100% Black, all 15 decks | 40M | every 50 updates |
+| Blue | 100% Blue, all 15 decks | 50M | every 50 updates |
+| Purple | 100% Purple, all 15 decks | 60M | every 50 updates |
+| Orange | 100% Orange, all 15 decks | 70M | every 50 updates |
+| Gold | 90% Gold + 10% uniform White-Orange | 300M | every 250 updates |
+
+### Mixed-deck training
+
+- Every stage trains all 15 decks; the curriculum changes Stake difficulty, not deck identity.
+- On every environment reset, including automatic episode reset, the deck is sampled uniformly
+  from all 15 standard decks: Red, Blue, Yellow, Green, Black, Magic, Nebula, Ghost, Abandoned,
+  Checkered, Zodiac, Painted, Anaglyph, Plasma, and Erratic.
+- Deck sampling and Stake sampling are independent. Gold therefore combines a uniform 15-deck
+  sampler with its 90/10 Gold-versus-earlier-Stake sampler.
+- Rollouts are mixed within each 40,000-decision update rather than assembling separate
+  per-deck phases. Episode lengths differ naturally between decks.
+- The sampler sequence is deterministic for a fixed environment seed, while distinct
+  environments keep independent RNG streams.
+- Evaluation is exhaustive: every checkpoint is evaluated on fixed seeds for each of the 15
+  decks, so one deck cannot hide poor performance behind the mixed-deck aggregate.
+
+### Stage lifecycle
+
+1. **Stage 1:** initialize a fresh `SixTransformerRepNet`, create the stage directory, and train
+   White from step 0 to 10M.
+2. **Every following stage:** resume only from the preceding stage's `latest.pt`, reset
+   stage-specific evaluation/plateau history, and apply that stage's LR, entropy, and target-KL
+   values.
+3. **Within each stage:** run 160 environments x 250 decisions = 40,000 decisions per PPO
+   update. Every reset samples one of all 15 decks and the stage's Stake sampler.
+4. **Evaluation:** evaluate the EMA policy every 50 updates (White-Orange) or 250 updates (Gold)
+   using 32 fixed DEV-500 seeds for each of the 15 decks.
+5. **Selection and save:** `best.pt` is selected by win rate then mean Ante; `latest.pt` is
+   saved for safe continuation. Gold also retains periodic evaluation checkpoints.
+6. **Stage completion:** copy the final `latest.pt` to
+   `checkpoints/NN-step-XXXXXXXXXXXX.pt`, update the run-level checkpoint, and then start the
+   next stage from that exact checkpoint.
+7. **Gold specialization:** enable 10% late-Ante Boss practice with minimum Ante 5, use the
+   90/10 Gold-to-earlier-Stake reset sampler, and enable plateau LR decay with patience 6.
+8. **Interruption recovery:** rerunning the curriculum recovers completed stages from
+   `checkpoints/` or resumes an interrupted stage from its `stages/NN-stake/latest.pt`.
+
+### Update pipeline
 
 1. **Rollout:** each PPO update runs 160 parallel environments for 250 sequential decisions,
    yielding 40,000 environment decisions. Every reset independently samples one of the 15 decks
@@ -186,7 +237,56 @@ benchmark 结果。
 实测调参研究见
 [`grpo/docs/SIX_TRANSFORMER_TUNING_20261210.md`](grpo/docs/SIX_TRANSFORMER_TUNING_20261210.md)。
 
-## 训练流程
+## 课程训练过程
+
+当前正式运行所使用的完整 3 亿决策课程如下：
+
+| 阶段 | 目标 Stake 行为 | 训练到 | 评估/保存频率 |
+| --- | --- | ---: | ---: |
+| White | 100% White，全部 15 牌组 | 10M | 每 50 updates |
+| Red | 100% Red，全部 15 牌组 | 20M | 每 50 updates |
+| Green | 100% Green，全部 15 牌组 | 30M | 每 50 updates |
+| Black | 100% Black，全部 15 牌组 | 40M | 每 50 updates |
+| Blue | 100% Blue，全部 15 牌组 | 50M | 每 50 updates |
+| Purple | 100% Purple，全部 15 牌组 | 60M | 每 50 updates |
+| Orange | 100% Orange，全部 15 牌组 | 70M | 每 50 updates |
+| Gold | 90% Gold + 10% 均匀 White–Orange | 300M | 每 250 updates |
+
+### 15 牌组混训
+
+- 每个阶段都混训全部 15 个牌组；课程改变的是 Stake 难度，而不是把牌组拆成不同训练阶段。
+- 每次环境 reset，包括 episode 自动 reset，都会从 15 个标准牌组中均匀独立采样：Red、Blue、
+  Yellow、Green、Black、Magic、Nebula、Ghost、Abandoned、Checkered、Zodiac、Painted、
+  Anaglyph、Plasma、Erratic。
+- 牌组 sampler 与 Stake sampler 相互独立。到 Gold 阶段时，就是“15 牌组均匀采样”叠加
+  “90% Gold + 10% 早期 Stake”采样。
+- 每个 40,000 决策 update 的 rollout 本身就是混合牌组数据，不会按牌组拆成独立训练块；
+  不同牌组的 episode 长度自然不同。
+- 对固定 environment seed，采样序列可复现；不同并行环境维持独立 RNG stream。
+- 评估不会只看混合牌组总胜率，而是在 15 个牌组上分别使用固定 seed 评估，避免某个牌组
+  被总体指标掩盖。
+
+### 阶段执行流程
+
+1. **第一阶段：** 全新初始化 `SixTransformerRepNet`，创建 White stage 目录，从全局 step 0
+   训练到 10M。
+2. **后续每个阶段：** 只从上一阶段的 `latest.pt` 继续，重置该阶段的评估/plateau 历史，并
+   应用该阶段的 LR、entropy 和 target-KL。
+3. **阶段内部：** 每次 PPO update 使用 160 个环境 × 250 决策 = 40,000 个决策。每次 reset
+   从全部 15 个牌组中采样，并按照当前阶段的 Stake sampler 采样难度。
+4. **评估：** White–Orange 每 50 updates 评估一次，Gold 每 250 updates 评估一次；每个牌组
+   使用 DEV-500 中固定 32 个 seed，总计覆盖 15 个牌组。
+5. **选模与保存：** 先按胜率、再按平均 Ante 选择 `best.pt`；`latest.pt` 用于安全续训。
+   Gold 额外保留周期性 evaluation checkpoint。
+6. **阶段完成：** 将阶段最终 `latest.pt` 复制为
+   `checkpoints/NN-step-XXXXXXXXXXXX.pt`，更新 run 级 checkpoint，再从该精确 checkpoint
+   进入下一阶段。
+7. **Gold 特殊训练：** 启用 10% 高 Ante Boss practice（最低 Ante 5），使用 90% Gold +
+   10% 早期 Stake 的 reset sampler，并启用 patience 6 的 plateau LR decay。
+8. **中断恢复：** 再次运行 curriculum 时，会从 `checkpoints/` 恢复已完成阶段，或从
+   `stages/NN-stake/latest.pt` 恢复当前中断阶段。
+
+### 单次 Update 内部流程
 
 1. **Rollout：** 每次 PPO update 使用 160 个并行环境，每个环境连续决策 250 步，共收集
    40,000 个环境决策。每次 reset 都会独立采样 15 个牌组之一和当前阶段配置的 Stake 分布；
