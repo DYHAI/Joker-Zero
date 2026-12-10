@@ -35,11 +35,14 @@ does not claim to reproduce PRNT's published benchmark results.
 - **All-deck curriculum:** all 15 decks advance through an eight-stage 300M-decision curriculum,
   ending with a 90/10 Gold-to-earlier-stake mix.
 - **Measured tuning and reliability:** production microbatch benchmarking selected 1,280;
-  the selected White-stage Muon/Adam LR is `2e-3 / 1e-3`; schema checks, capacity assertions,
-  atomic saves, and strict live/eval loaders are used for reproducible training.
+  Muon/Adam LR is fixed at `2e-3 / 1e-3` through every stage; schema checks, capacity
+  assertions, atomic saves, and strict live/eval loaders are used for reproducible training.
+- **Post-audit fixes:** Joker-order bias follows the 24-card token layout dynamically, Muon is
+  restricted to hidden block matrices, replay-start limits are explicit, and saved-state replay
+  is disabled for the production curriculum.
 
 The full design comparison is in
-[`grpo/docs/JOKER_ZERO_DESIGN.md`](grpo/docs/JOKER_ZERO_DESIGN.md).
+[`ppo/docs/JOKER_ZERO_DESIGN.md`](ppo/docs/JOKER_ZERO_DESIGN.md).
 
 ## Model
 
@@ -54,10 +57,10 @@ The full design comparison is in
 - Two-timescale SMDP PPO with Muon/AdamW and EMA checkpoint selection.
 
 The representation contract is documented in
-[`grpo/docs/OBSERVATION_SEMANTICS.md`](grpo/docs/OBSERVATION_SEMANTICS.md). The formal training
-protocol is in [`grpo/docs/SIX_TRANSFORMER_TRAINING_PROTOCOL.md`](grpo/docs/SIX_TRANSFORMER_TRAINING_PROTOCOL.md),
+[`ppo/docs/OBSERVATION_SEMANTICS.md`](ppo/docs/OBSERVATION_SEMANTICS.md). The formal training
+protocol is in [`ppo/docs/SIX_TRANSFORMER_TRAINING_PROTOCOL.md`](ppo/docs/SIX_TRANSFORMER_TRAINING_PROTOCOL.md),
 and the measured tuning study is in
-[`grpo/docs/SIX_TRANSFORMER_TUNING_20261210.md`](grpo/docs/SIX_TRANSFORMER_TUNING_20261210.md).
+[`ppo/docs/SIX_TRANSFORMER_TUNING_20261210.md`](ppo/docs/SIX_TRANSFORMER_TUNING_20261210.md).
 
 ## Curriculum execution
 
@@ -105,8 +108,8 @@ The exact 300M-decision curriculum used by the current run is:
 6. **Stage completion:** copy the final `latest.pt` to
    `checkpoints/NN-step-XXXXXXXXXXXX.pt`, update the run-level checkpoint, and then start the
    next stage from that exact checkpoint.
-7. **Gold specialization:** enable 10% late-Ante Boss practice with minimum Ante 5, use the
-   90/10 Gold-to-earlier-Stake reset sampler, and enable plateau LR decay with patience 6.
+7. **Gold specialization:** use the 90/10 Gold-to-earlier-Stake reset sampler and plateau LR
+   decay with patience 6. Saved-state late-Ante replay remains disabled.
 8. **Interruption recovery:** rerunning the curriculum recovers completed stages from
    `checkpoints/` or resumes an interrupted stage from its `stages/NN-stake/latest.pt`.
 
@@ -136,10 +139,10 @@ The exact 300M-decision curriculum used by the current run is:
    state, LR scale, model config, observation schema, action schema, and curriculum metadata are
    saved atomically and fsynced.
 8. **Stage progression:** each stage resumes from the immediately preceding stage's `latest.pt`
-   and trains to its global step boundary. Gold adds late-Ante Boss practice and plateau LR
-   decay; its reset sampler is 90% Gold and 10% uniformly replayed earlier stakes.
+   and trains to its global step boundary. Gold adds plateau LR decay; its reset sampler is
+   90% Gold and 10% uniformly replayed earlier stakes.
 
-The currently active formal run is `Six_Tranformer_Rep-v5-20261210`. Its exact generated
+The currently active formal run is `Six_Tranformer_Rep-v6-20261210`. Its exact generated
 configuration is committed in [`training/curriculum_config.json`](training/curriculum_config.json),
 and launch/progress notes are in [`training/STATUS.md`](training/STATUS.md).
 
@@ -148,7 +151,7 @@ and launch/progress notes are in [`training/STATUS.md`](training/STATUS.md).
 Requirements: Python 3.12, Rust 1.88+, `uv`, and an NVIDIA GPU for training.
 
 ```bash
-cd grpo
+cd ppo
 uv sync
 uv run pytest -q
 ```
@@ -159,13 +162,13 @@ Start the 300M-step curriculum:
 ./training/run.sh
 ```
 
-The script creates `training/runs/Six_Tranformer_Rep-v5-20261210`. Checkpoints, run logs, and
+The script creates `training/runs/Six_Tranformer_Rep-v6-20261210`. Checkpoints, run logs, and
 evaluation output are intentionally excluded from Git and should be published separately.
 
 ## Evaluate
 
 ```bash
-cd grpo
+cd ppo
 uv run python scripts/eval_matrix.py path/to/latest.pt --split DEV-500 --no-ema
 ```
 
@@ -214,12 +217,14 @@ benchmark 结果。
   和 Perishable 紧急度。
 - **全牌组课程：** 15 个牌组共同通过 8 阶段、3 亿决策课程，最后以 90% Gold + 10% 早期 Stake
   的混合继续训练。
-- **实测调参与可靠性：** 生产形状测试选择 microbatch 1280；White 阶段学习率为
+- **实测调参与可靠性：** 生产形状测试选择 microbatch 1280；全部阶段固定使用
   `2e-3 / 1e-3`（Muon / Adam）；使用 schema 校验、容量断言、原子保存和统一的严格评估/直播
   加载器保证可复现性。
+- **审计修复：** Joker 顺序偏置会随 24 手牌 token 布局动态定位；Muon 只接收隐藏 block
+  矩阵；重放启动上限显式受控；正式课程关闭保存状态回放。
 
 完整设计对比见
-[`grpo/docs/JOKER_ZERO_DESIGN.md`](grpo/docs/JOKER_ZERO_DESIGN.md)。
+[`ppo/docs/JOKER_ZERO_DESIGN.md`](ppo/docs/JOKER_ZERO_DESIGN.md)。
 
 ## 模型
 
@@ -233,10 +238,10 @@ benchmark 结果。
 - Two-timescale SMDP PPO、Muon/AdamW 和 EMA checkpoint 选择。
 
 表征契约见
-[`grpo/docs/OBSERVATION_SEMANTICS.md`](grpo/docs/OBSERVATION_SEMANTICS.md)。正式训练协议见
-[`grpo/docs/SIX_TRANSFORMER_TRAINING_PROTOCOL.md`](grpo/docs/SIX_TRANSFORMER_TRAINING_PROTOCOL.md)，
+[`ppo/docs/OBSERVATION_SEMANTICS.md`](ppo/docs/OBSERVATION_SEMANTICS.md)。正式训练协议见
+[`ppo/docs/SIX_TRANSFORMER_TRAINING_PROTOCOL.md`](ppo/docs/SIX_TRANSFORMER_TRAINING_PROTOCOL.md)，
 实测调参研究见
-[`grpo/docs/SIX_TRANSFORMER_TUNING_20261210.md`](grpo/docs/SIX_TRANSFORMER_TUNING_20261210.md)。
+[`ppo/docs/SIX_TRANSFORMER_TUNING_20261210.md`](ppo/docs/SIX_TRANSFORMER_TUNING_20261210.md)。
 
 ## 课程训练过程
 
@@ -282,8 +287,8 @@ benchmark 结果。
 6. **阶段完成：** 将阶段最终 `latest.pt` 复制为
    `checkpoints/NN-step-XXXXXXXXXXXX.pt`，更新 run 级 checkpoint，再从该精确 checkpoint
    进入下一阶段。
-7. **Gold 特殊训练：** 启用 10% 高 Ante Boss practice（最低 Ante 5），使用 90% Gold +
-   10% 早期 Stake 的 reset sampler，并启用 patience 6 的 plateau LR decay。
+7. **Gold 特殊训练：** 使用 90% Gold + 10% 早期 Stake 的 reset sampler，并启用 patience 6
+   的 plateau LR decay；保存状态的高 Ante 回放保持关闭。
 8. **中断恢复：** 再次运行 curriculum 时，会从 `checkpoints/` 恢复已完成阶段，或从
    `stages/NN-stake/latest.pt` 恢复当前中断阶段。
 
@@ -309,10 +314,9 @@ benchmark 结果。
 7. **Checkpoint：** 原子保存并 fsync policy、EMA、两个 optimizer state、global step、
    update index、评估状态、LR scale、model config、observation schema、action schema 和课程元数据。
 8. **阶段切换：** 每个阶段只从上一阶段 `latest.pt` 继续，并训练到自己的全局 step 边界。
-   Gold 阶段增加高 Ante Boss practice 和 plateau LR decay；reset 采样为 90% Gold +
-   10% 均匀重放的早期 Stake。
+   Gold 阶段增加 plateau LR decay；reset 采样为 90% Gold + 10% 均匀重放的早期 Stake。
 
-当前正式运行名为 `Six_Tranformer_Rep-v5-20261210`。完整生成配置已提交到
+当前正式运行名为 `Six_Tranformer_Rep-v6-20261210`。完整生成配置已提交到
 [`training/curriculum_config.json`](training/curriculum_config.json)，启动和进度记录见
 [`training/STATUS.md`](training/STATUS.md)。
 
@@ -321,7 +325,7 @@ benchmark 结果。
 要求：Python 3.12、Rust 1.88+、`uv`，训练需要 NVIDIA GPU。
 
 ```bash
-cd grpo
+cd ppo
 uv sync
 uv run pytest -q
 ```
@@ -332,13 +336,13 @@ uv run pytest -q
 ./training/run.sh
 ```
 
-脚本会创建 `training/runs/Six_Tranformer_Rep-v5-20261210`。checkpoint、运行日志和评估输出
+脚本会创建 `training/runs/Six_Tranformer_Rep-v6-20261210`。checkpoint、运行日志和评估输出
 不进入 Git，应单独发布。
 
 ## 评估
 
 ```bash
-cd grpo
+cd ppo
 uv run python scripts/eval_matrix.py path/to/latest.pt --split DEV-500 --no-ema
 ```
 

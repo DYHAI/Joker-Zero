@@ -1,0 +1,206 @@
+<!doctype html>
+<html lang="zh-CN">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <meta name="color-scheme" content="light">
+  <title>Joker-Zero · 训练遥测</title>
+  <link rel="icon" href="data:image/svg+xml,%3Csvg xmlns='http://www.w3.org/2000/svg' viewBox='0 0 24 24'%3E%3Crect width='24' height='24' rx='7' fill='%23c96442'/%3E%3Cpath d='M12 5v14M5 12h14M7.1 7.1l9.8 9.8M16.9 7.1l-9.8 9.8' stroke='%23fffdf8' stroke-width='1.8' stroke-linecap='round'/%3E%3C/svg%3E">
+  <link rel="stylesheet" href="/static/style.css">
+</head>
+<body>
+  <main class="shell">
+    <header class="hero">
+      <div class="eyebrow">
+        <span class="eyebrow-mark" aria-hidden="true">✳</span>
+        <span>Joker-Zero / Training observability</span>
+      </div>
+      <div class="hero-row">
+        <div>
+          <h1>训练遥测</h1>
+          <p id="runName" class="hero-sub">Six_Tranformer_Rep-v5-20261210</p>
+        </div>
+        <div id="liveBadge" class="live-badge waiting" role="status" aria-live="polite">
+          <span class="live-dot" aria-hidden="true"></span>
+          <span id="liveText">连接中</span>
+        </div>
+      </div>
+    </header>
+
+    <div id="errorBanner" class="error-banner" role="alert" hidden></div>
+
+    <section class="summary-grid" aria-label="训练概况">
+      <article class="summary-card stage-card">
+        <div class="card-topline">
+          <span class="card-label">当前阶段</span>
+          <span id="stageIndex" class="quiet-chip">—</span>
+        </div>
+        <div id="stageName" class="stage-name">等待数据</div>
+        <div class="progress-copy">
+          <span id="stageStep">—</span>
+          <span id="stagePct">—</span>
+        </div>
+        <div class="progress-track" role="progressbar" aria-label="当前阶段进度" aria-valuemin="0" aria-valuemax="100">
+          <span id="stageProgress" class="progress-fill"></span>
+        </div>
+      </article>
+
+      <article class="summary-card">
+        <div class="card-topline">
+          <span class="card-label">全局步数</span>
+          <span id="updateIndex" class="quiet-chip">—</span>
+        </div>
+        <div id="globalStep" class="hero-metric">—</div>
+        <div class="progress-copy">
+          <span>总预算 300M decisions</span>
+          <span id="globalPct">—</span>
+        </div>
+        <div class="progress-track compact" role="progressbar" aria-label="全局训练进度" aria-valuemin="0" aria-valuemax="100">
+          <span id="globalProgress" class="progress-fill coral"></span>
+        </div>
+      </article>
+
+      <article class="summary-card">
+        <div class="card-topline">
+          <span class="card-label">模型</span>
+          <span class="quiet-chip">Loop</span>
+        </div>
+        <div id="paramCount" class="hero-metric">—</div>
+        <div id="modelDetail" class="card-note">6-layer Entity Transformer</div>
+      </article>
+
+      <article class="summary-card">
+        <div class="card-topline">
+          <span class="card-label">训练速度</span>
+          <span class="quiet-chip">实时</span>
+        </div>
+        <div id="stepsPerMinute" class="hero-metric">—</div>
+        <div class="card-note">基于最近训练 update</div>
+      </article>
+    </section>
+
+    <section class="resource-grid" aria-label="计算资源">
+      <article class="resource-card">
+        <div class="resource-heading">
+          <div>
+            <span class="card-label">GPU</span>
+            <h2 id="gpuName">Graphics processor</h2>
+          </div>
+          <span id="gpuTemp" class="quiet-chip">—</span>
+        </div>
+        <div class="resource-content">
+          <div id="gpuRing" class="util-ring" aria-label="GPU 使用率">
+            <div class="ring-inner">
+              <strong id="gpuUtil">—</strong>
+              <span>使用率</span>
+            </div>
+          </div>
+          <div class="resource-numbers">
+            <div>
+              <span class="resource-label">功耗</span>
+              <strong id="gpuPower">—</strong>
+            </div>
+            <div>
+              <span class="resource-label">显存</span>
+              <strong id="gpuMemory">—</strong>
+            </div>
+          </div>
+          <svg id="gpuSpark" class="spark" role="img" aria-label="GPU 使用率短期趋势"></svg>
+        </div>
+        <p id="gpuMeta" class="resource-meta">等待 nvidia-smi 数据</p>
+      </article>
+
+      <article class="resource-card">
+        <div class="resource-heading">
+          <div>
+            <span class="card-label">CPU</span>
+            <h2 id="cpuName">Processor</h2>
+          </div>
+          <span id="cpuCores" class="quiet-chip">—</span>
+        </div>
+        <div class="resource-content">
+          <div id="cpuRing" class="util-ring sage" aria-label="CPU 使用率">
+            <div class="ring-inner">
+              <strong id="cpuUtil">—</strong>
+              <span>使用率</span>
+            </div>
+          </div>
+          <div class="resource-numbers">
+            <div>
+              <span class="resource-label">功耗</span>
+              <strong id="cpuPower">—</strong>
+            </div>
+            <div>
+              <span class="resource-label">训练进程</span>
+              <strong id="cpuTrainer">—</strong>
+            </div>
+          </div>
+          <svg id="cpuSpark" class="spark" role="img" aria-label="CPU 使用率短期趋势"></svg>
+        </div>
+        <p id="cpuMeta" class="resource-meta">CPU package power via RAPL</p>
+      </article>
+    </section>
+
+    <section class="curves-section" aria-label="训练曲线">
+      <div class="section-heading">
+        <div>
+          <span class="card-label">Training curves</span>
+          <h2>随全局步数变化</h2>
+        </div>
+        <span id="lastUpdated" class="updated-copy">等待首个数据点</span>
+      </div>
+
+      <div class="charts-grid">
+        <article class="chart-card">
+          <div class="chart-heading">
+            <div>
+              <span class="chart-kicker">PROGRESSION</span>
+              <h3>平均 Ante</h3>
+            </div>
+            <strong id="anteValue" class="chart-value">—</strong>
+          </div>
+          <div class="chart-frame">
+            <svg id="anteChart" class="line-chart" role="img" aria-label="平均 Ante 随训练步数变化"></svg>
+            <div class="chart-tooltip" hidden></div>
+          </div>
+        </article>
+
+        <article class="chart-card">
+          <div class="chart-heading">
+            <div>
+              <span class="chart-kicker">OUTCOME</span>
+              <h3>胜率</h3>
+            </div>
+            <strong id="winValue" class="chart-value">—</strong>
+          </div>
+          <div class="chart-frame">
+            <svg id="winChart" class="line-chart" role="img" aria-label="训练胜率随步数变化"></svg>
+            <div class="chart-tooltip" hidden></div>
+          </div>
+        </article>
+
+        <article class="chart-card">
+          <div class="chart-heading">
+            <div>
+              <span class="chart-kicker">DEPTH</span>
+              <h3>平均 Rounds</h3>
+            </div>
+            <strong id="rndValue" class="chart-value">—</strong>
+          </div>
+          <div class="chart-frame">
+            <svg id="rndChart" class="line-chart" role="img" aria-label="平均击败 Blind 数随训练步数变化"></svg>
+            <div class="chart-tooltip" hidden></div>
+          </div>
+        </article>
+      </div>
+    </section>
+
+    <footer class="footer">
+      <span>Joker-Zero · Six_Tranformer_Rep</span>
+      <span id="healthLine">KL — · 数据源 metrics.jsonl</span>
+    </footer>
+  </main>
+
+  <script src="/static/app.js"></script>
+</body>
+</html>

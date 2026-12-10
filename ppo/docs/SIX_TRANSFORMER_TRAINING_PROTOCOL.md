@@ -1,0 +1,106 @@
+# Six_Tranformer_Rep formal training protocol
+
+## Objective
+
+Train one from-scratch policy for all 15 standard decks across eight stakes, from White through
+Gold, for a total of 300,000,000 environment decisions.
+
+The formal entry point is:
+
+```bash
+cd ppo
+nohup .venv/bin/python -m prnt.Six_Tranformer_Rep.curriculum \
+  --run-dir runs/Six_Tranformer_Rep-v6-20261210 \
+  > runs/Six_Tranformer_Rep-v6-20261210.log 2>&1 &
+```
+
+The curriculum refuses incompatible or pre-audit checkpoints through model/schema metadata.
+
+## Model
+
+- Six distinct Entity Transformer blocks: one prelude, four recurrent core blocks, one coda.
+- Recurrent core executed twice: `1 + 4 * 2 + 1 = 10` effective block passes.
+- `d_model=256`, `n_heads=4`, `d_ff=672`, `d_subset=64`.
+- Total trained parameters: 8,283,928.
+- Observation schema version 6.
+- 1315 global values: 387 core context, 128 x 7 public deck records, 32 ordered Tag records.
+- 66 entity slots with 46 dynamic features each.
+- 637 x 16 exact play previews.
+- Action space 1397.
+
+## Algorithm
+
+- Pure reinforcement learning with no action-time Joker-order solver or lookahead search.
+- Two-timescale SMDP PPO with separate tactical and macro value heads and GAE traces.
+- Muon for hidden 2D Transformer matrices; AdamW for embeddings, norms, attention priors,
+  adapters, and heads.
+- EMA policy evaluation and checkpoint selection.
+- Milestone reward: blind progress, clear milestones, Boss bonus, and terminal win reward.
+- Greedy fixed-seed DEV-500 evaluation on all 15 decks.
+
+## Optimization parameters
+
+| Parameter | Value |
+| --- | ---: |
+| Environments | 160 |
+| Environment threads | 16 |
+| Rollout steps | 250 |
+| Decisions / PPO update | 40,000 |
+| PPO epochs | 2 |
+| Minibatch | 8,192 |
+| Microbatch | 1,280 |
+| Gamma | 1.0 |
+| Tactical / macro lambda | 0.95 / 0.95 |
+| Clip epsilon | 0.2 |
+| Max gradient norm | 1.0 |
+| Value coefficient | 1.0 |
+| EMA decay | 0.995 |
+
+Every stage uses a fixed `2e-3 / 1e-3` learning rate (Muon / Adam). Entropy is
+`0.003 / 0.004` on White and Red, then anneals.
+
+## Curriculum
+
+| Stage | Stake mixture | Train until | Muon / Adam LR |
+| --- | --- | ---: | ---: |
+| White | 100% White | 10M | `2e-3 / 1e-3` |
+| Red | 90% Red + 10% White | 20M | `2e-3 / 1e-3` |
+| Green | 90% Green + 10% White/Red | 30M | `2e-3 / 1e-3` |
+| Black | 90% Black + 10% White-Green | 40M | `2e-3 / 1e-3` |
+| Blue | 90% Blue + 10% White-Black | 50M | `2e-3 / 1e-3` |
+| Purple | 90% Purple + 10% White-Blue | 60M | `2e-3 / 1e-3` |
+| Orange | 90% Orange + 10% White-Purple | 70M | `2e-3 / 1e-3` |
+| Gold | 90% Gold + 10% uniform White-Orange | 300M | `2e-3 / 1e-3` |
+
+All stages sample all 15 standard decks. Each stage resumes only from the immediately preceding
+stage's `latest.pt`.
+
+### Mixed-deck execution
+
+Every stage uses the same 15-deck list. At each environment reset, the environment independently
+samples one deck uniformly from the list and separately samples a Stake according to the current
+stage. This applies to initial resets and automatic episode resets.
+
+The sampler is deterministic for a fixed environment seed and each parallel environment has its
+own RNG stream. A 40,000-decision PPO update therefore contains interleaved trajectories from all
+decks in proportions determined by episode lengths, rather than separate per-deck updates.
+
+Each evaluation still reports every deck separately using fixed seeds, and the all-deck score is
+the aggregate of those 15 evaluations.
+
+## Evaluation and checkpoints
+
+- White-Orange: evaluate every 50 updates (2M decisions), 32 seeds per deck.
+- Gold: evaluate every 250 updates (10M decisions), 32 seeds per deck.
+- Gold uses plateau LR decay with patience 6.
+- Saved-state late-Ante replay is disabled for every production stage, including Gold.
+- `latest.pt`, periodic evaluation checkpoints, `metrics.jsonl`, diagnostics, stage manifests,
+  optimizer states, EMA state, and the complete curriculum configuration are retained.
+- Checkpoints are atomically written and fsynced.
+
+## Resume semantics
+
+Policy, EMA, both optimizers, global step, update index, evaluation state, and LR scale are
+restored. Environment trajectories/RNG streams are intentionally recreated from the configured
+seed. Resume is policy-level, not bit-exact environment replay. If the generic trainer ablations
+explicitly enable saved-state replay, its buffer is also recreated.

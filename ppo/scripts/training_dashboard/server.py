@@ -1,0 +1,569 @@
+#!/usr/bin/env python3
+"""Live browser dashboard for a Six_Tranformer_Rep curriculum run."""
+
+from __future__ import annotations
+
+import argparse
+import http.server
+import json
+import math
+import os
+import re
+import subprocess
+import threading
+import time
+import urllib.parse
+from pathlib import Path
+from typing import Any
+
+STATIC_DIR = Path(__file__).resolve().parent / "static"
+PARAM_RE = re.compile(r"\((?P<count>[\d,]+)\s+params\)")
+STAGE_RE = re.compile(r"^(?P<index>\d+)-(?P<name>[a-z0-9_-]+)$")
+
+
+def finite_float(value: Any) -> float | None:
+    if isinstance(value, bool) or not isinstance(value, (int, float)):
+        return None
+    number = float(value)
+    return number if math.isfinite(number) else None
+
+
+def read_json(path: Path) -> dict[str, Any]:
+    try:
+        value = json.loads(path.read_text(encoding="utf-8"))
+    except (OSError, ValueError):
+        return {}
+    return value if isinstance(value, dict) else {}
+
+
+def read_jsonl(path: Path) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    try:
+        with path.open("r", encoding="utf-8", errors="replace") as handle:
+            for raw in handle:
+                line = raw.strip()
+                if not line:
+                    continue
+                try:
+                    row = json.loads(line)
+                except ValueError:
+                    continue
+                if isinstance(row, dict):
+                    rows.append(row)
+    except OSError:
+        return []
+    return rows
+
+
+class MetricsStore:
+    def __init__(self) -> None:
+        self._lock = threading.Lock()
+        self._cache: dict[Path, tuple[tuple[int, int], list[dict[str, Any]]]] = {}
+
+    def read(self, path: Path) -> list[dict[str, Any]]:
+        try:
+            stat = path.stat()
+        except OSError:
+            return []
+        signature = (stat.st_mtime_ns, stat.st_size)
+        with self._lock:
+            cached = self._cache.get(path)
+            if cached is not None and cached[0] == signature:
+                return cached[1]
+        rows = read_jsonl(path)
+        with self._lock:
+            self._cache[path] = (signature, rows)
+        return rows
+
+
+class TrainingReader:
+    def __init__(self, run_dir: Path) -> None:
+        self.run_dir = run_dir.resolve()
+        self.curriculum = read_json(self.run_dir / "curriculum_config.json")
+        self.store = MetricsStore()
+
+    def _stage_rows(self) -> list[dict[str, Any]]:
+        stages_root = self.run_dir / "stages"
+        if not stages_root.is_dir():
+            return []
+        configured = self.curriculum.get("stages", [])
+        configured = configured if isinstance(configured, list) else []
+        stages: list[dict[str, Any]] = []
+        for stage_dir in sorted(stages_root.iterdir()):
+            if not stage_dir.is_dir():
+                continue
+            match = STAGE_RE.match(stage_dir.name)
+            if match is None:
+                continue
+            index = int(match.group("index"))
+            stage_name = match.group("name")
+            metrics_path = stage_dir / "metrics.jsonl"
+            rows = self.store.read(metrics_path)
+            stage_cfg = read_json(stage_dir / "config.json")
+            config_row = (
+                configured[index - 1]
+                if index - 1 < len(configured) and isinstance(configured[index - 1], dict)
+                else {}
+            )
+            target = finite_float(config_row.get("total_steps"))
+            if target is None:
+                target = finite_float(stage_cfg.get("total_steps"))
+            latest = rows[-1] if rows else {}
+            latest_step = finite_float(latest.get("step"))
+            try:
+                updated_at = metrics_path.stat().st_mtime
+            except OSError:
+                updated_at = stage_dir.stat().st_mtime
+            stages.append(
+                {
+                    "index": index,
+                    "name": stage_name,
+                    "label": stage_name.replace("_", " ").title(),
+                    "dir": stage_dir,
+                    "rows": rows,
+                    "latest": latest,
+                    "latest_step": latest_step,
+                    "target": target,
+                    "updated_at": updated_at,
+                    "config": stage_cfg,
+                }
+            )
+        return stages
+
+    def _parameter_count(self) -> int | None:
+        log_path = self.run_dir.parent / f"{self.run_dir.name}.log"
+        try:
+            text = log_path.read_text(encoding="utf-8", errors="replace")
+        except OSError:
+            return None
+        match = PARAM_RE.search(text)
+        if match is None:
+            return None
+        try:
+            return int(match.group("count").replace(",", ""))
+        except ValueError:
+            return None
+
+    def snapshot(self) -> dict[str, Any]:
+        stages = self._stage_rows()
+        if not stages:
+            return {
+                "run": self.run_dir.name,
+                "status": "waiting",
+                "error": "no stage metrics found",
+            }
+
+        stage = max(stages, key=lambda item: (item["updated_at"], item["latest_step"] or 0))
+        previous_target = 0.0
+        for candidate in stages:
+            if candidate["index"] < stage["index"] and candidate["target"] is not None:
+                previous_target = max(previous_target, float(candidate["target"]))
+        target = stage["target"]
+        if target is None:
+            target = previous_target
+
+        rows = stage["rows"]
+        latest = rows[-1] if rows else {}
+        latest_step = finite_float(latest.get("step"))
+        if latest_step is None:
+            latest_step = stage["latest_step"]
+        global_step = latest_step or previous_target
+        total_target = finite_float(self.curriculum.get("total_budget"))
+        if total_target is None:
+            total_target = target
+
+        recent_sps = [
+            value
+            for row in rows[-8:]
+            if (value := finite_float(row.get("sps"))) is not None and value > 0
+        ]
+        mean_sps = sum(recent_sps) / len(recent_sps) if recent_sps else None
+        now = time.time()
+        status = "live" if now - stage["updated_at"] <= 180.0 else "stale"
+        if total_target is not None and global_step >= total_target:
+            status = "complete"
+
+        model_experiment = read_json(stage["dir"] / "model_experiment.json")
+        model_config = model_experiment.get("model_config", {})
+        if not isinstance(model_config, dict):
+            model_config = {}
+        n_layers = finite_float(model_config.get("n_layers"))
+
+        history = []
+        for row in rows:
+            history.append(
+                {
+                    "step": finite_float(row.get("step")),
+                    "update": finite_float(row.get("update")),
+                    "ante": finite_float(row.get("train_mean_ante")),
+                    "win_rate": finite_float(row.get("train_win_rate")),
+                    "rounds": finite_float(row.get("train_mean_rounds")),
+                    "eval_ante": finite_float(row.get("eval_mean_ante")),
+                    "eval_win_rate": finite_float(row.get("eval_win_rate")),
+                    "eval_rounds": finite_float(row.get("eval_mean_rounds")),
+                }
+            )
+
+        return {
+            "run": self.run_dir.name,
+            "status": status,
+            "updated_at": stage["updated_at"],
+            "stage": {
+                "index": stage["index"],
+                "name": stage["name"],
+                "label": stage["label"],
+                "step": global_step - previous_target if global_step is not None else None,
+                "start_step": previous_target,
+                "target_step": target,
+                "progress_pct": (
+                    100.0 * (global_step - previous_target) / (target - previous_target)
+                    if global_step is not None
+                    and target is not None
+                    and target > previous_target
+                    else None
+                ),
+            },
+            "training": {
+                "step": global_step,
+                "total_target": total_target,
+                "progress_pct": (
+                    100.0 * global_step / total_target
+                    if global_step is not None and total_target and total_target > 0
+                    else None
+                ),
+                "update": finite_float(latest.get("update")),
+                "sps": finite_float(latest.get("sps")),
+                "steps_per_minute": mean_sps * 60.0 if mean_sps is not None else None,
+                "ante": finite_float(latest.get("train_mean_ante")),
+                "win_rate": finite_float(latest.get("train_win_rate")),
+                "rounds": finite_float(latest.get("train_mean_rounds")),
+                "kl": finite_float(latest.get("approx_kl")),
+            },
+            "model": {
+                "parameters": self._parameter_count(),
+                "layers": int(n_layers) if n_layers is not None else None,
+                "name": "Six_Tranformer_Rep",
+            },
+            "history": history,
+        }
+
+
+def _read_proc_cpu() -> tuple[int, int] | None:
+    try:
+        parts = Path("/proc/stat").read_text(encoding="utf-8").splitlines()[0].split()[1:]
+        values = [int(part) for part in parts]
+    except (OSError, ValueError, IndexError):
+        return None
+    idle = values[3] + (values[4] if len(values) > 4 else 0)
+    return sum(values), idle
+
+
+def _read_energy(path: Path) -> int | None:
+    try:
+        return int(path.read_text(encoding="utf-8").strip())
+    except (OSError, ValueError):
+        return None
+
+
+def _read_cpu_name() -> str:
+    try:
+        for line in Path("/proc/cpuinfo").read_text(encoding="utf-8").splitlines():
+            if line.startswith("model name"):
+                return line.split(":", 1)[1].strip()
+    except OSError:
+        pass
+    return "CPU"
+
+
+class ResourceSampler:
+    def __init__(self, run_dir: Path) -> None:
+        self.run_dir = run_dir.resolve()
+        self._stop = threading.Event()
+        self._thread = threading.Thread(target=self._loop, daemon=True)
+        self._lock = threading.Lock()
+        self._snapshot: dict[str, Any] = {
+            "gpu": None,
+            "cpu": {
+                "name": _read_cpu_name(),
+                "utilization_pct": None,
+                "trainer_process_pct": None,
+                "power_w": None,
+                "logical_cores": os.cpu_count(),
+            },
+            "timestamp": time.time(),
+        }
+        self._previous_cpu: tuple[float, int, int] | None = None
+        self._previous_energy: tuple[float, int] | None = None
+        self._energy_path = Path("/sys/class/powercap/intel-rapl:0/energy_uj")
+        self._energy_range_path = Path("/sys/class/powercap/intel-rapl:0/max_energy_range_uj")
+        self._trainer_pid: int | None = None
+        self._next_pid_scan = 0.0
+
+    def start(self) -> None:
+        self._thread.start()
+
+    def stop(self) -> None:
+        self._stop.set()
+        self._thread.join(timeout=2.0)
+
+    def snapshot(self) -> dict[str, Any]:
+        with self._lock:
+            return json.loads(json.dumps(self._snapshot))
+
+    def _loop(self) -> None:
+        while not self._stop.wait(1.0):
+            self._refresh()
+
+    def _find_trainer_pid(self) -> int | None:
+        if self._trainer_pid is not None:
+            try:
+                os.kill(self._trainer_pid, 0)
+                return self._trainer_pid
+            except OSError:
+                self._trainer_pid = None
+        now = time.monotonic()
+        if now < self._next_pid_scan:
+            return None
+        self._next_pid_scan = now + 10.0
+        needle = self.run_dir.name
+        for entry in Path("/proc").iterdir():
+            if not entry.name.isdigit():
+                continue
+            try:
+                argv = [
+                    part.decode("utf-8", errors="replace")
+                    for part in (entry / "cmdline").read_bytes().split(b"\0")
+                    if part
+                ]
+            except OSError:
+                continue
+            if not argv or "python" not in Path(argv[0]).name:
+                continue
+            if any(needle in arg for arg in argv) and "prnt.Six_Tranformer_Rep.curriculum" in argv:
+                self._trainer_pid = int(entry.name)
+                return self._trainer_pid
+        return None
+
+    def _read_trainer_ticks(self) -> tuple[int, int] | None:
+        pid = self._find_trainer_pid()
+        if pid is None:
+            return None
+        try:
+            raw = Path(f"/proc/{pid}/stat").read_text(encoding="utf-8")
+            tail = raw.rsplit(")", 1)[1].split()
+            return int(tail[11]), int(tail[12])
+        except (OSError, ValueError, IndexError):
+            self._trainer_pid = None
+            return None
+
+    @staticmethod
+    def _parse_gpu_number(raw: str) -> float | None:
+        try:
+            value = float(raw)
+        except ValueError:
+            return None
+        return value if math.isfinite(value) else None
+
+    def _query_gpu(self) -> dict[str, Any] | None:
+        command = [
+            "nvidia-smi",
+            "--query-gpu=name,utilization.gpu,memory.used,memory.total,power.draw,power.limit,temperature.gpu",
+            "--format=csv,noheader,nounits",
+        ]
+        try:
+            completed = subprocess.run(
+                command,
+                capture_output=True,
+                text=True,
+                timeout=2.0,
+                check=False,
+            )
+        except (OSError, subprocess.SubprocessError):
+            return None
+        line = completed.stdout.strip().splitlines()[0] if completed.stdout.strip() else ""
+        parts = [part.strip() for part in line.split(",")]
+        if completed.returncode != 0 or len(parts) < 7:
+            return None
+        memory_used = self._parse_gpu_number(parts[2])
+        memory_total = self._parse_gpu_number(parts[3])
+        return {
+            "name": parts[0],
+            "utilization_pct": self._parse_gpu_number(parts[1]),
+            "memory_used_mb": memory_used,
+            "memory_total_mb": memory_total,
+            "memory_pct": (
+                100.0 * memory_used / memory_total
+                if memory_used is not None and memory_total and memory_total > 0
+                else None
+            ),
+            "power_w": self._parse_gpu_number(parts[4]),
+            "power_limit_w": self._parse_gpu_number(parts[5]),
+            "temperature_c": self._parse_gpu_number(parts[6]),
+        }
+
+    def _refresh(self) -> None:
+        now = time.monotonic()
+        cpu = self._snapshot.get("cpu", {})
+
+        proc_cpu = _read_proc_cpu()
+        if proc_cpu is not None:
+            if self._previous_cpu is not None:
+                prev_time, prev_total, prev_idle = self._previous_cpu
+                elapsed = max(now - prev_time, 1e-9)
+                total_delta = proc_cpu[0] - prev_total
+                idle_delta = proc_cpu[1] - prev_idle
+                cpu["utilization_pct"] = max(
+                    0.0,
+                    min(100.0, 100.0 * (total_delta - idle_delta) / max(total_delta, 1)),
+                )
+                trainer_ticks = self._read_trainer_ticks()
+                if trainer_ticks is not None:
+                    ticks = sum(trainer_ticks)
+                    previous_ticks = getattr(self, "_previous_trainer_ticks", None)
+                    if previous_ticks is not None:
+                        cpu["trainer_process_pct"] = max(
+                            0.0,
+                            100.0
+                            * (ticks - previous_ticks)
+                            / (os.sysconf("SC_CLK_TCK") * elapsed),
+                        )
+                    self._previous_trainer_ticks = ticks
+            self._previous_cpu = (now, proc_cpu[0], proc_cpu[1])
+
+        energy = _read_energy(self._energy_path)
+        if energy is not None:
+            if self._previous_energy is not None:
+                previous_time, previous_energy = self._previous_energy
+                delta = energy - previous_energy
+                max_energy = _read_energy(self._energy_range_path)
+                if delta < 0 and max_energy is not None:
+                    delta += max_energy
+                elapsed = max(now - previous_time, 1e-9)
+                cpu["power_w"] = max(0.0, delta / 1_000_000.0 / elapsed)
+            self._previous_energy = (now, energy)
+
+        cpu["name"] = cpu.get("name") or _read_cpu_name()
+        cpu["logical_cores"] = os.cpu_count()
+        gpu = self._query_gpu()
+        with self._lock:
+            self._snapshot = {
+                "gpu": gpu,
+                "cpu": cpu,
+                "timestamp": time.time(),
+            }
+
+
+class DashboardServer(http.server.ThreadingHTTPServer):
+    daemon_threads = True
+    allow_reuse_address = True
+
+    def __init__(
+        self,
+        address: tuple[str, int],
+        reader: TrainingReader,
+        resources: ResourceSampler,
+    ) -> None:
+        self.reader = reader
+        self.resources = resources
+        super().__init__(address, DashboardHandler)
+
+
+class DashboardHandler(http.server.BaseHTTPRequestHandler):
+    server: DashboardServer
+
+    def do_GET(self) -> None:  # noqa: N802
+        path = urllib.parse.urlparse(self.path).path
+        if path == "/api/training":
+            payload = self.server.reader.snapshot()
+            payload["system"] = self.server.resources.snapshot()
+            self._send_json(payload)
+            return
+        if path == "/api/health":
+            self._send_json({"ok": True, "timestamp": time.time()})
+            return
+        if path in ("/", "/index.html"):
+            self._send_static("index.html")
+            return
+        if path.startswith("/static/"):
+            name = urllib.parse.unquote(path.removeprefix("/static/"))
+            self._send_static(name)
+            return
+        self._send_json({"error": "not found"}, status=404)
+
+    def _send_static(self, name: str) -> None:
+        relative = Path(name)
+        if (
+            not name
+            or relative.is_absolute()
+            or ".." in relative.parts
+            or any(part.startswith(".") for part in relative.parts)
+        ):
+            self._send_json({"error": "invalid path"}, status=400)
+            return
+        static_root = STATIC_DIR.resolve()
+        path = (static_root / relative).resolve()
+        if not path.is_relative_to(static_root) or not path.is_file():
+            self._send_json({"error": "not found"}, status=404)
+            return
+        content_type = {
+            ".html": "text/html; charset=utf-8",
+            ".css": "text/css; charset=utf-8",
+            ".js": "application/javascript; charset=utf-8",
+            ".svg": "image/svg+xml",
+            ".woff2": "font/woff2",
+        }.get(path.suffix, "application/octet-stream")
+        body = path.read_bytes()
+        self.send_response(200)
+        self.send_header("Content-Type", content_type)
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def _send_json(self, payload: Any, *, status: int = 200) -> None:
+        body = json.dumps(payload, allow_nan=False).encode("utf-8")
+        self.send_response(status)
+        self.send_header("Content-Type", "application/json; charset=utf-8")
+        self.send_header("Content-Length", str(len(body)))
+        self.send_header("Cache-Control", "no-store")
+        self.end_headers()
+        self.wfile.write(body)
+
+    def log_message(self, format: str, *args: Any) -> None:  # noqa: A002
+        return
+
+
+def main() -> None:
+    parser = argparse.ArgumentParser(description=__doc__)
+    parser.add_argument(
+        "--run-dir",
+        type=Path,
+        default=Path("runs/Six_Tranformer_Rep-v5-20261210"),
+    )
+    parser.add_argument("--host", default="127.0.0.1")
+    parser.add_argument("--port", type=int, default=8772)
+    args = parser.parse_args()
+
+    run_dir = args.run_dir.resolve()
+    if not run_dir.is_dir():
+        raise SystemExit(f"run directory does not exist: {run_dir}")
+    reader = TrainingReader(run_dir)
+    resources = ResourceSampler(run_dir)
+    resources.start()
+    server = DashboardServer((args.host, args.port), reader, resources)
+    display_host = "localhost" if args.host in ("127.0.0.1", "0.0.0.0") else args.host
+    print(
+        f"Training dashboard: http://{display_host}:{args.port} (run={run_dir})",
+        flush=True,
+    )
+    try:
+        server.serve_forever()
+    except KeyboardInterrupt:
+        pass
+    finally:
+        resources.stop()
+        server.server_close()
+
+
+if __name__ == "__main__":
+    main()

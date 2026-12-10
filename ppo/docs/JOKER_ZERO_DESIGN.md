@@ -1,0 +1,145 @@
+# Joker-Zero design and differences from PRNT
+
+Joker-Zero is inspired by PRNT and borrows selected Entity Transformer, two-timescale PPO, and
+engineering ideas from it. The following are the concrete differences of this repository. They
+describe this implementation, not claims about every historical or experimental PRNT branch.
+
+## 1. Looped six-block Entity Transformer
+
+PRNT's published all-deck model is a compact four-layer Entity Transformer. Joker-Zero uses six
+distinct blocks and reuses a recurrent core:
+
+```text
+1 prelude + (4 recurrent core blocks x 2) + 1 coda = 10 effective block applications
+```
+
+The prelude and coda run once. The four core blocks share parameters across the second pass, and
+half the prelude representation is re-injected before the loop. This increases effective depth
+and iterative relational processing without allocating a second copy of the core.
+
+Every physical block also receives:
+
+- its own FiLM modulation from run context;
+- source/target entity-type relation bias;
+- Joker-order relation bias;
+- token-dependent semantic effect Q/K bias.
+
+The parameter-shared core is the key distinction from simply stacking more independently
+parameterized layers.
+
+## 2. A substantially larger public observation
+
+The first 272 global values retain the PRNT/AlphaDefect-compatible core. Joker-Zero extends the
+contract to 1,315 values:
+
+- 272 legacy-compatible global values;
+- 115 appended public context values;
+- a 128-record x 7-feature complete public deck-view set;
+- 32 ordered held-Tag records.
+
+The appended context includes:
+
+- previous-hand result and score summary;
+- economic rates, discount, inflation, rent, and reroll history;
+- all three Blind choices, states, chip targets, Tags, and Orbital targets;
+- the complete remaining rank x suit multiset;
+- draw-pile and discard-pile sizes;
+- Boss-trigger, prepped, subtraction, multiplier, and dollar effects.
+
+### Entity observations
+
+Joker-Zero uses 66 Entity slots rather than 54 and 46 dynamic card features rather than 32.
+The added capacity covers eight simultaneous Voucher candidates and up to 24 hand cards without
+silently truncating a legal state.
+
+Important dynamic card fields that are explicit in Joker-Zero include:
+
+- Perishable presence, remaining rounds, and urgency;
+- all three numeric `ability.extra` values without field overlap;
+- To Do List's current target;
+- `played_this_ante` for The Pillar and related rules;
+- independent `mult`, `t_mult`, `t_chips`, `bonus`, and `perma_bonus`;
+- hold-card, probability-dollar, Invisible, Yorick, and Loyalty runtime counts;
+- exact play-subset preview scores from the leak-free Rust engine.
+
+## 3. Structured fusion instead of flatten-and-project
+
+Joker-Zero keeps semantic structure through specialized encoders:
+
+- **Deck set encoder:** each public deck record is embedded independently, then fused with
+  masked sum pooling. This preserves the deck as a multiset and keeps rare enhanced cards from
+  being diluted by mean pooling.
+- **Blind slot encoder:** each Small/Big/Boss slot combines choice, state, Tag, Orbital target,
+  and slot position through a nonlinear per-slot encoder.
+- **Ordered Tag encoder:** each held Tag combines identity and position embeddings before a
+  masked slot encoder, preserving trigger order.
+- **Context embeddings:** Stake, Deck, Boss, target center, and last Tarot/Planet have dedicated
+  categorical embeddings.
+- **FiLM conditioning:** learned run context modulates the global token in every Transformer
+  block while the zero-initialized adapters preserve the original initialization.
+- **Hand/Joker structure:** Hand is a set with no relative-order bias; Joker order is retained
+  because Blueprint, Brainstorm, and trigger-order effects depend on it.
+
+## 4. Semantic effect representation
+
+Joker-Zero exposes 28 public semantic dimensions, including:
+
+- scoring/XMult, retriggers, economy, copying, deck manipulation, hand size;
+- enhancement, seal, edition, rental, Perishable, Eternal;
+- consumable/Tarot/Planet/Spectral behavior;
+- modification/conversion/randomization and rule bending;
+- shop-Joker and shop-Hand synergy;
+- targeting and enhancement gates;
+- explicit Perishable urgency.
+
+Static tags use stable center keys and are validated against the pinned engine catalog. Dynamic
+state is admitted only for face-up cards. Face-down effects are zeroed to preserve zero leakage.
+
+Randomization coverage includes Space Joker, 8 Ball, Business Card, Hallucination, Oops! All 6s,
+Lucky/Glass cards, and Wheel of Fortune in addition to data-detected odds fields.
+
+## 5. All-deck eight-stage curriculum
+
+The formal curriculum trains one model from scratch for all 15 decks:
+
+| Stage | Stake | Train until |
+| --- | --- | ---: |
+| White | 100% White | 10M decisions |
+| Red | 90% Red + 10% White | 20M |
+| Green | 90% Green + 10% White/Red | 30M |
+| Black | 90% Black + 10% White-Green | 40M |
+| Blue | 90% Blue + 10% White-Black | 50M |
+| Purple | 90% Purple + 10% White-Blue | 60M |
+| Orange | 90% Orange + 10% White-Purple | 70M |
+| Gold | 90% Gold + 10% easier stakes | 300M |
+
+Every stage samples all 15 decks, and each stage resumes from the immediately preceding stage's
+`latest.pt`. Gold uses plateau LR decay; saved-state late-Ante replay remains disabled.
+
+## 6. Reliability and reproducibility work
+
+Joker-Zero adds or hardens:
+
+- strict observation/action/model schema versioning in checkpoints;
+- atomic checkpoint writes with fsync;
+- capacity assertions instead of silent slot truncation;
+- a shared Rust source of truth for action and token offsets;
+- live/replay evaluators using the same strict checkpoint loader as training;
+- eight Voucher slots/actions, 24 hand slots, and a 1,397-action space;
+- full public deck and Tag-set preservation;
+- hidden deck/RNG resampling tests that require byte-identical observations;
+- three consecutive full regression runs before formal training.
+
+## 7. Measured tuning
+
+Production-shape tuning selected:
+
+- microbatch 1280: near-maximum throughput with safe VRAM headroom for the 66-token sequence;
+- fixed Muon/Adam LR `2e-3 / 1e-3` through every stage;
+- tactical/macro entropy `0.003 / 0.004`;
+- target KL `0.025`;
+- PPO 2 epochs, minibatch 8,192;
+- 160 environments, 250 rollout steps, 40,000 decisions/update.
+
+The selected configuration completed a 1.28M-decision boundary regression without OOM, NaN,
+capacity failure, or action-schema mismatch. See `SIX_TRANSFORMER_TUNING_20261210.md`.
