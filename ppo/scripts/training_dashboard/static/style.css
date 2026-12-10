@@ -435,6 +435,38 @@ h1 {
   font-size: 11px;
 }
 
+.stage-legend {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 7px 14px;
+  padding: 0 4px 12px;
+  color: var(--muted);
+  font-family: var(--mono);
+  font-size: 10px;
+}
+
+.stage-legend:empty {
+  display: none;
+}
+
+.stage-legend-item {
+  display: inline-flex;
+  align-items: center;
+  gap: 6px;
+}
+
+.stage-legend-item.current {
+  color: var(--ink);
+  font-weight: 600;
+}
+
+.stage-legend-dot {
+  display: inline-block;
+  width: 18px;
+  height: 2px;
+  border-radius: 999px;
+}
+
 .charts-grid {
   display: grid;
   grid-template-columns: repeat(3, minmax(0, 1fr));
@@ -531,6 +563,13 @@ h1 {
   stroke: color-mix(in srgb, var(--ink) 34%, transparent);
   stroke-width: 1;
   stroke-dasharray: 3 4;
+  vector-effect: non-scaling-stroke;
+}
+
+.line-chart .stage-boundary {
+  opacity: 0.55;
+  stroke-width: 1;
+  stroke-dasharray: 2 4;
   vector-effect: non-scaling-stroke;
 }
 

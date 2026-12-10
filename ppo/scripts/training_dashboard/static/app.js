@@ -3,6 +3,16 @@
 
   const NS = "http://www.w3.org/2000/svg";
   const number = new Intl.NumberFormat("en-US");
+  const STAGE_COLORS = [
+    "#c96442",
+    "#a95f63",
+    "#6f8067",
+    "#4f7468",
+    "#547384",
+    "#78658c",
+    "#a77b3a",
+    "#9a7130",
+  ];
   const state = {
     data: null,
     gpuHistory: [],
@@ -55,6 +65,11 @@
 
   function clamp(value, low, high) {
     return Math.min(high, Math.max(low, value));
+  }
+
+  function stageColor(index) {
+    if (!Number.isInteger(index) || index < 1) return STAGE_COLORS[0];
+    return STAGE_COLORS[(index - 1) % STAGE_COLORS.length];
   }
 
   function setProgress(id, pct) {
@@ -118,6 +133,9 @@
       : "—";
     $("globalPct").textContent = fmtPct(training.progress_pct, 2);
     setProgress("globalProgress", training.progress_pct);
+    $("globalBudget").textContent = finite(training.total_target)
+      ? `总预算 ${fmtCompact(training.total_target)} decisions`
+      : "总预算 —";
 
     $("paramCount").textContent = fmtNumber(model.parameters);
     $("modelDetail").textContent = finite(model.layers)
@@ -256,6 +274,23 @@
     return fmtNumber(value);
   }
 
+  function renderStageLegend(stageSpans) {
+    const root = $("stageLegend");
+    root.innerHTML = "";
+    (stageSpans || []).forEach((span) => {
+      if (!span || typeof span.label !== "string") return;
+      const item = document.createElement("span");
+      item.className = "stage-legend-item";
+      if (span.current) item.classList.add("current");
+      const dot = document.createElement("i");
+      dot.className = "stage-legend-dot";
+      dot.style.background = stageColor(span.index);
+      dot.setAttribute("aria-hidden", "true");
+      item.append(dot, document.createTextNode(span.label));
+      root.appendChild(item);
+    });
+  }
+
   function renderLineChart(svgId, series, options) {
     const svg = $(svgId);
     const frame = svg.closest(".chart-frame");
@@ -345,6 +380,24 @@
         svg,
       );
       label.textContent = stepLabel(value);
+    }
+
+    for (const span of options.stageSpans || []) {
+      const boundary = span?.start_step;
+      if (!finite(boundary) || boundary <= 0 || boundary > xMax) continue;
+      const x = xFor(boundary);
+      svgEl(
+        "line",
+        {
+          x1: x,
+          x2: x,
+          y1: margin.top,
+          y2: H - margin.bottom,
+          class: "stage-boundary",
+          stroke: stageColor(span.index),
+        },
+        svg,
+      );
     }
 
     const defs = svgEl("defs", {}, svg);
@@ -453,8 +506,11 @@
       hoverDot.setAttribute("cy", y);
       hoverDot.setAttribute("visibility", "visible");
       tooltip.hidden = false;
+      const stagePrefix =
+        typeof row.stage_label === "string" ? `${row.stage_label} · ` : "";
       tooltip.innerHTML =
-        `<span>${stepLabel(row.step)} steps${finite(row.update) ? ` · #${fmtNumber(row.update)}` : ""}</span>` +
+        `<span>${stagePrefix}${stepLabel(row.step)} global steps` +
+        `${finite(row.update) ? ` · #${fmtNumber(row.update)}` : ""}</span>` +
         `<strong>${options.format(row.value)}</strong>`;
       const frameRect = frame.getBoundingClientRect();
       const localX = ((x / W) * rect.width) + (rect.left - frameRect.left);
@@ -469,8 +525,9 @@
     });
   }
 
-  function renderCharts(history) {
+  function renderCharts(history, stageSpans = []) {
     const rows = history || [];
+    renderStageLegend(stageSpans);
     const anteSeries = rows.map((row) => ({
       step: row.step,
       update: row.update,
@@ -490,6 +547,7 @@
     renderLineChart("anteChart", anteSeries, {
       title: "平均 Ante",
       color: "#c96442",
+      stageSpans,
       minimumMax: 1.5,
       step: 0.5,
       yFormat: (value) => value.toFixed(1),
@@ -498,6 +556,7 @@
     renderLineChart("winChart", winSeries, {
       title: "训练胜率",
       color: "#6f8067",
+      stageSpans,
       fixedMax: 100,
       minimumMax: 100,
       yFormat: (value) => `${Math.round(value)}%`,
@@ -506,6 +565,7 @@
     renderLineChart("rndChart", rndSeries, {
       title: "平均 Rounds",
       color: "#a77b3a",
+      stageSpans,
       minimumMax: 1.5,
       step: 0.5,
       yFormat: (value) => value.toFixed(1),
@@ -536,7 +596,7 @@
       showError("");
       renderSummary(data);
       renderResources(data.system || {});
-      renderCharts(data.history || []);
+      renderCharts(data.history || [], data.stage_spans || []);
     } catch (error) {
       showError(`无法读取训练数据：${error.message}`);
     } finally {
@@ -549,7 +609,7 @@
     window.clearTimeout(resizeTimer);
     resizeTimer = window.setTimeout(() => {
       if (state.data) {
-        renderCharts(state.data.history || []);
+        renderCharts(state.data.history || [], state.data.stage_spans || []);
         renderSparkline($("gpuSpark"), state.gpuHistory, "#c96442", 100);
         renderSparkline($("cpuSpark"), state.cpuHistory, "#6f8067", 100);
       }

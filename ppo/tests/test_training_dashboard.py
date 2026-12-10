@@ -1,0 +1,130 @@
+"""Tests for the curriculum-aware training dashboard reader."""
+
+from __future__ import annotations
+
+import importlib.util
+import json
+from pathlib import Path
+from types import ModuleType
+
+ROOT = Path(__file__).resolve().parents[1]
+SERVER_PATH = ROOT / "scripts" / "training_dashboard" / "server.py"
+
+
+def _load_dashboard_server() -> ModuleType:
+    spec = importlib.util.spec_from_file_location("training_dashboard_server", SERVER_PATH)
+    assert spec is not None and spec.loader is not None
+    module = importlib.util.module_from_spec(spec)
+    spec.loader.exec_module(module)
+    return module
+
+
+def _write_curriculum(run_dir: Path) -> None:
+    run_dir.mkdir(parents=True)
+    config = {
+        "decisions_per_update": 40_000,
+        "total_budget": 30_000_000,
+        "stages": [
+            {"name": "white", "total_steps": 10_000_000},
+            {"name": "red", "total_steps": 20_000_000},
+            {"name": "green", "total_steps": 30_000_000},
+        ],
+    }
+    (run_dir / "curriculum_config.json").write_text(json.dumps(config), encoding="utf-8")
+
+
+def _write_stage(run_dir: Path, name: str, rows: list[dict]) -> None:
+    stage_dir = run_dir / "stages" / name
+    stage_dir.mkdir(parents=True)
+    (stage_dir / "metrics.jsonl").write_text(
+        "".join(json.dumps(row) + "\n" for row in rows),
+        encoding="utf-8",
+    )
+
+
+def test_snapshot_keeps_global_history_and_uses_stage_local_progress(tmp_path: Path) -> None:
+    server = _load_dashboard_server()
+    run_dir = tmp_path / "run"
+    _write_curriculum(run_dir)
+    _write_stage(
+        run_dir,
+        "01-white",
+        [
+            {"update": 1, "step": 40_000, "train_mean_ante": 1.0},
+            {"update": 250, "step": 10_000_000, "train_mean_ante": 4.0},
+        ],
+    )
+    _write_stage(
+        run_dir,
+        "02-red",
+        [
+            {
+                "update": 1,
+                "step": 10_040_000,
+                "train_mean_ante": 3.8,
+                "train_win_rate": 0.01,
+                "train_mean_rounds": 10.0,
+            }
+        ],
+    )
+
+    snapshot = server.TrainingReader(run_dir).snapshot()
+
+    assert snapshot["stage"]["index"] == 2
+    assert snapshot["stage"]["step"] == 40_000
+    assert snapshot["stage"]["target_step"] == 10_000_000
+    assert snapshot["stage"]["cumulative_target_step"] == 20_000_000
+    assert snapshot["stage"]["progress_pct"] == 0.4
+    assert snapshot["training"]["step"] == 10_040_000
+    assert snapshot["training"]["update"] == 251
+    assert snapshot["training"]["stage_update"] == 1
+    assert [row["step"] for row in snapshot["history"]] == [
+        40_000,
+        10_000_000,
+        10_040_000,
+    ]
+    assert [row["stage_label"] for row in snapshot["history"]] == ["White", "White", "Red"]
+    assert snapshot["stage_spans"] == [
+        {
+            "index": 1,
+            "name": "white",
+            "label": "White",
+            "start_step": 0.0,
+            "end_step": 10_000_000.0,
+            "budget": 10_000_000.0,
+            "started": True,
+            "current": False,
+        },
+        {
+            "index": 2,
+            "name": "red",
+            "label": "Red",
+            "start_step": 10_000_000.0,
+            "end_step": 20_000_000.0,
+            "budget": 10_000_000.0,
+            "started": True,
+            "current": True,
+        },
+    ]
+
+
+def test_snapshot_switches_atomically_to_empty_new_stage(tmp_path: Path) -> None:
+    server = _load_dashboard_server()
+    run_dir = tmp_path / "run"
+    _write_curriculum(run_dir)
+    _write_stage(
+        run_dir,
+        "01-white",
+        [{"update": 250, "step": 10_000_000, "train_mean_ante": 4.0}],
+    )
+    _write_stage(run_dir, "02-red", [])
+
+    snapshot = server.TrainingReader(run_dir).snapshot()
+
+    assert snapshot["stage"]["index"] == 2
+    assert snapshot["stage"]["step"] == 0
+    assert snapshot["stage"]["target_step"] == 10_000_000
+    assert snapshot["stage"]["progress_pct"] == 0
+    assert snapshot["training"]["step"] == 10_000_000
+    assert snapshot["training"]["update"] == 250
+    assert [row["stage_label"] for row in snapshot["history"]] == ["White"]

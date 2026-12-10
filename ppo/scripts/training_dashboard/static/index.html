@@ -52,7 +52,7 @@
         </div>
         <div id="globalStep" class="hero-metric">—</div>
         <div class="progress-copy">
-          <span>总预算 300M decisions</span>
+          <span id="globalBudget">总预算 300M decisions</span>
           <span id="globalPct">—</span>
         </div>
         <div class="progress-track compact" role="progressbar" aria-label="全局训练进度" aria-valuemin="0" aria-valuemax="100">
@@ -149,6 +149,8 @@
         </div>
         <span id="lastUpdated" class="updated-copy">等待首个数据点</span>
       </div>
+
+      <div id="stageLegend" class="stage-legend" aria-label="训练阶段图例"></div>
 
       <div class="charts-grid">
         <article class="chart-card">

@@ -11,6 +11,8 @@ cd ppo
 
 Open `http://127.0.0.1:8772`.
 
-The dashboard reads the active stage's `metrics.jsonl`, curriculum targets, model parameter count,
-the training log, `nvidia-smi`, `/proc`, and the Intel RAPL package energy counter. It refreshes
-training curves every 1.5 seconds and keeps a short browser-side history for resource sparklines.
+The dashboard reads every stage's `metrics.jsonl`, curriculum targets, model parameter count, the
+training log, `nvidia-smi`, `/proc`, and the Intel RAPL package energy counter. The current-stage
+card reports progress within that stage, while the global card and curves use cumulative training
+steps. Curves retain all completed stages and mark stage boundaries; resource sparklines keep a
+short browser-side rolling history. Data refreshes every 1.5 seconds.

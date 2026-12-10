@@ -153,14 +153,26 @@ class TrainingReader:
                 "error": "no stage metrics found",
             }
 
-        stage = max(stages, key=lambda item: (item["updated_at"], item["latest_step"] or 0))
+        ordered_stages = sorted(stages, key=lambda item: item["index"])
         previous_target = 0.0
-        for candidate in stages:
-            if candidate["index"] < stage["index"] and candidate["target"] is not None:
-                previous_target = max(previous_target, float(candidate["target"]))
-        target = stage["target"]
-        if target is None:
-            target = previous_target
+        for candidate in ordered_stages:
+            configured_target = finite_float(candidate["target"])
+            stage_end = (
+                configured_target
+                if configured_target is not None and configured_target >= previous_target
+                else previous_target
+            )
+            candidate["stage_start"] = previous_target
+            candidate["stage_end"] = stage_end
+            candidate["stage_budget"] = max(0.0, stage_end - previous_target)
+            previous_target = stage_end
+
+        # Curriculum stages are sequential, so the highest stage directory is current. This
+        # avoids briefly falling back to a recently updated prior stage during transitions.
+        stage = ordered_stages[-1]
+        previous_target = float(stage["stage_start"])
+        target = float(stage["stage_end"])
+        stage_budget = float(stage["stage_budget"])
 
         rows = stage["rows"]
         latest = rows[-1] if rows else {}
@@ -171,6 +183,14 @@ class TrainingReader:
         total_target = finite_float(self.curriculum.get("total_budget"))
         if total_target is None:
             total_target = target
+        decisions_per_update = finite_float(self.curriculum.get("decisions_per_update"))
+        global_update = (
+            math.floor(global_step / decisions_per_update)
+            if global_step is not None
+            and decisions_per_update is not None
+            and decisions_per_update > 0
+            else None
+        )
 
         recent_sps = [
             value
@@ -190,19 +210,43 @@ class TrainingReader:
         n_layers = finite_float(model_config.get("n_layers"))
 
         history = []
-        for row in rows:
-            history.append(
-                {
-                    "step": finite_float(row.get("step")),
-                    "update": finite_float(row.get("update")),
-                    "ante": finite_float(row.get("train_mean_ante")),
-                    "win_rate": finite_float(row.get("train_win_rate")),
-                    "rounds": finite_float(row.get("train_mean_rounds")),
-                    "eval_ante": finite_float(row.get("eval_mean_ante")),
-                    "eval_win_rate": finite_float(row.get("eval_win_rate")),
-                    "eval_rounds": finite_float(row.get("eval_mean_rounds")),
-                }
-            )
+        for candidate in ordered_stages:
+            stage_start = float(candidate["stage_start"])
+            for row in candidate["rows"]:
+                step = finite_float(row.get("step"))
+                if step is None:
+                    continue
+                history.append(
+                    {
+                        "step": step,
+                        "stage_step": max(0.0, step - stage_start),
+                        "stage_index": candidate["index"],
+                        "stage_name": candidate["name"],
+                        "stage_label": candidate["label"],
+                        "update": finite_float(row.get("update")),
+                        "ante": finite_float(row.get("train_mean_ante")),
+                        "win_rate": finite_float(row.get("train_win_rate")),
+                        "rounds": finite_float(row.get("train_mean_rounds")),
+                        "eval_ante": finite_float(row.get("eval_mean_ante")),
+                        "eval_win_rate": finite_float(row.get("eval_win_rate")),
+                        "eval_rounds": finite_float(row.get("eval_mean_rounds")),
+                    }
+                )
+        history.sort(key=lambda row: (row["step"], row["stage_index"], row["update"] or 0))
+
+        stage_spans = [
+            {
+                "index": candidate["index"],
+                "name": candidate["name"],
+                "label": candidate["label"],
+                "start_step": candidate["stage_start"],
+                "end_step": candidate["stage_end"],
+                "budget": candidate["stage_budget"],
+                "started": bool(candidate["rows"]),
+                "current": candidate["index"] == stage["index"],
+            }
+            for candidate in ordered_stages
+        ]
 
         return {
             "run": self.run_dir.name,
@@ -214,12 +258,12 @@ class TrainingReader:
                 "label": stage["label"],
                 "step": global_step - previous_target if global_step is not None else None,
                 "start_step": previous_target,
-                "target_step": target,
+                "target_step": stage_budget,
+                "cumulative_target_step": target,
                 "progress_pct": (
-                    100.0 * (global_step - previous_target) / (target - previous_target)
+                    100.0 * (global_step - previous_target) / stage_budget
                     if global_step is not None
-                    and target is not None
-                    and target > previous_target
+                    and stage_budget > 0
                     else None
                 ),
             },
@@ -231,7 +275,8 @@ class TrainingReader:
                     if global_step is not None and total_target and total_target > 0
                     else None
                 ),
-                "update": finite_float(latest.get("update")),
+                "update": global_update,
+                "stage_update": finite_float(latest.get("update")),
                 "sps": finite_float(latest.get("sps")),
                 "steps_per_minute": mean_sps * 60.0 if mean_sps is not None else None,
                 "ante": finite_float(latest.get("train_mean_ante")),
@@ -244,6 +289,7 @@ class TrainingReader:
                 "layers": int(n_layers) if n_layers is not None else None,
                 "name": "Six_Tranformer_Rep",
             },
+            "stage_spans": stage_spans,
             "history": history,
         }
 
