@@ -42,7 +42,7 @@ resumed historical branches; they do not encode this curriculum.
 - Face-down cards use content row zero and an all-zero effect vector.
 - The production model parameter count is frozen by tests. The input contract is documented in
   [`docs/OBSERVATION_SEMANTICS.md`](../../../docs/OBSERVATION_SEMANTICS.md): 387 scalar context
-  values, a 128-record public deck set, 32 ordered held Tags, 58 entity slots with 46 dynamic
+  values, a 128-record public deck set, 32 ordered held Tags, 66 entity slots with 46 dynamic
   features each, and 637 exact play previews.
 - Perishable presence and remaining rounds are separate features. An expired but permanently
   debuffed Joker remains distinguishable from one that never had the sticker.
@@ -56,7 +56,7 @@ Production-shape tuning methodology and measured alternatives are recorded in
 
 | Stage | Stake | Train until | LR Muon / Adam |
 | --- | ---: | ---: | ---: |
-| White | 1 | 10M | `1.0e-3 / 5.0e-4` |
+| White | 1 | 10M | `2.0e-3 / 1.0e-3` |
 | Red | 2 | 20M | `5.0e-4 / 2.5e-4` |
 | Green | 3 | 30M | `4.0e-4 / 2.0e-4` |
 | Black | 4 | 40M | `3.5e-4 / 1.75e-4` |
@@ -93,6 +93,6 @@ Before loading any state, resume validates both `model_config` and the full mode
 ```bash
 cd grpo
 nohup .venv/bin/python -m prnt.Six_Tranformer_Rep.curriculum \
-  --run-dir runs/Six_Tranformer_Rep-v1-20261210 \
-  > runs/Six_Tranformer_Rep-v1-20261210.log 2>&1 &
+  --run-dir runs/Six_Tranformer_Rep-v5-20261210 \
+  > runs/Six_Tranformer_Rep-v5-20261210.log 2>&1 &
 ```

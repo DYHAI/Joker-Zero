@@ -295,7 +295,7 @@ def normalize_stake(stake: int | str) -> tuple[int, str]:
 
 
 # ---------------------------------------------------------------------------
-# Action-ID translation (0..1380) & BalatroBot legality mask filtering
+# Action-ID translation (0..1396) & BalatroBot legality mask filtering
 # ---------------------------------------------------------------------------
 
 
@@ -319,10 +319,10 @@ def action_id_to_jackdaw_action(
     *,
     targets: tuple[int, ...] | None = None,
 ) -> Action:
-    """Decode a semantic action ID ``0..1362`` into the exact ``jackdaw.engine.actions`` object.
+    """Decode a semantic action ID ``0..1370`` into the exact ``jackdaw.engine.actions`` object.
 
     Raises :class:`ValueError` for out-of-range IDs or ``TargetSelect`` sub-phase IDs
-    (``1363..1380``), which are resolved via :class:`PendingTargetState` before emitting
+    (``1371..1396``), which are resolved via :class:`PendingTargetState` before emitting
     a single ``UseConsumable`` / ``PickPackCard`` call to BalatroBot.
     """
     if action_id < 0 or action_id >= ACTION_DIM:
@@ -376,7 +376,7 @@ def action_id_to_jackdaw_action(
         return SwapHandRight(idx=action_id - ACT_SWAP_HAND_RIGHT_START)
 
     raise ValueError(
-        f"Action ID {action_id} is a TargetSelect sub-phase action (1363..1380); "
+        f"Action ID {action_id} is a TargetSelect sub-phase action (1371..1396); "
         "handle via PendingTargetState."
     )
 
@@ -401,7 +401,7 @@ def filter_balatrobot_mask(
     selected_targets: tuple[int, ...] = (),
     veto_reason_fn: Callable[[Action], str | None] | None = None,
 ) -> np.ndarray:
-    """Filter a ``(1381,)`` FastBalatroVecEnv mask against BalatroBot legality & vetoes.
+    """Filter a ``(1397,)`` FastBalatroVecEnv mask against BalatroBot legality & vetoes.
 
     - During ``TargetSelect`` (``pending_target is not None``): preserves target card
       additions and cancel, and checks ``veto_reason_fn`` on ``ACT_CONFIRM_TARGET`` if given.

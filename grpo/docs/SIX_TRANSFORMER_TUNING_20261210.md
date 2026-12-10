@@ -16,13 +16,26 @@ rollout shape.
 | 1792 | 13.21 GiB | 6,286 |
 | 2048 | 15.08 GiB, near OOM | 6,281 |
 
-Chosen value: **1536**. It is within 1% of the peak throughput while retaining materially more
-VRAM headroom than 1792/2048 and requiring one-third fewer accumulation chunks than 1024.
+That benchmark used the earlier 54-token observation. After the hand-capacity audit the sequence
+expanded beyond the original sequence length, so this table is retained as historical methodology rather than the
+final production choice.
+
+## Re-benchmark after expanded observation
+
+| Microbatch | Peak allocated VRAM | States/sec |
+| ---: | ---: | ---: |
+| 768 | 6.88 GiB | 4,726 |
+| 1024 | 9.14 GiB | 4,789 |
+| 1280 | 11.41 GiB | 4,781 |
+| 1536 | 13.68 GiB | 4,802 |
+
+Chosen value: **1280**. It is within 0.5% of the measured throughput while retaining material
+headroom for optimizer state and training-side allocations.
 
 ## Optimization sensitivity
 
 All arms used 160 environments, 250 rollout steps, 40,000 decisions per update, 12 updates
-(480,000 decisions), the same seed, PPO 2 epochs, minibatch 8192, and microbatch 1536.
+(480,000 decisions), the same seed, PPO 2 epochs, minibatch 8192, and the then-current microbatch.
 
 | Arm | Muon / Adam LR | Entropy tac/mac | KL | Mean Ante | Mean rounds | Value ECE |
 | --- | ---: | ---: | ---: | ---: | ---: | ---: |
@@ -39,7 +52,7 @@ than extrapolating from the fastest 480k result.
 
 ## Long boundary validation
 
-The selected `1e-3 / 5e-4` configuration was then trained from scratch for 1.28M decisions:
+The then-selected `1e-3 / 5e-4` configuration was trained from scratch for 1.28M decisions:
 
 | Metric | Value |
 | --- | ---: |
@@ -53,21 +66,49 @@ This run crossed the point that exposed the four-voucher capacity bug and comple
 NaN, action-space mismatch, or another capacity failure.
 
 The discovered edge case was a shop with more than four Voucher Tags. Voucher observation and
-redeem-action capacity were expanded from 4 to 8, shifting the action dimension from 1377 to
-1381. Python live/replay action offsets now come directly from the Rust extension rather than a
-second hard-coded copy.
+redeem-action capacity were expanded from 4 to 8. A legal hand was also found above 16 cards, so
+hand observation and swap/target capacity were expanded to 24 for the production run. Python
+live/replay action offsets come directly from the Rust extension rather than a second hard-coded
+copy.
+
+## Final 24-slot learning-rate sweep
+
+The hand-capacity change alters the sequence and action shapes, so learning rate was swept again
+with the final 66-token, 24-hand-slot architecture. Every arm used the same seed, 480,000
+decisions, 12 updates, 40,000 decisions per update, PPO 2 epochs, minibatch 8,192, microbatch
+1,280, and entropy `0.003 / 0.004`.
+
+| Arm | Muon / Adam LR | Mean Ante | Mean rounds | Value ECE | Value explained variance | Approx KL | Clip fraction |
+| --- | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
+| lower | `8e-4 / 4e-4` | 1.0235 | 0.1502 | 0.0104 | 0.4652 | 0.00315 | 0.0262 |
+| baseline | `1e-3 / 5e-4` | 1.0345 | 0.2044 | 0.0130 | 0.4711 | 0.00295 | 0.0188 |
+| high | `1.2e-3 / 6e-4` | 1.0666 | 0.3534 | 0.0222 | 0.4801 | 0.00658 | 0.0632 |
+| upper | `1.4e-3 / 7e-4` | 1.0950 | 0.4644 | 0.0288 | 0.4508 | 0.00587 | 0.0574 |
+| boundary | `1.6e-3 / 8e-4` | 1.1074 | 0.5348 | 0.0237 | 0.4924 | 0.00309 | 0.0335 |
+| extended | `1.8e-3 / 9e-4` | 1.1592 | 0.7317 | 0.0320 | 0.4642 | 0.00490 | 0.0513 |
+| selected | **`2.0e-3 / 1.0e-3`** | 1.1636 | 0.7834 | 0.0345 | 0.4461 | 0.00531 | 0.0603 |
+| faster | `2.4e-3 / 1.2e-3` | 1.2801 | 1.1434 | 0.0623 | 0.4345 | 0.00902 | 0.0986 |
+| aggressive | `2.8e-3 / 1.4e-3` | **1.4629** | **1.7732** | 0.0676 | 0.3778 | 0.00930 | 0.1126 |
+
+The search was extended after an initial `1.6e-3` stop because policy progress continued to
+improve. The 2.4e-3 and 2.8e-3 arms advanced farther but roughly doubled value ECE, increased
+clipping, and reduced value explained variance. The production point is therefore
+`2.0e-3 / 1.0e-3`: it nearly matches 1.8e-3 on policy progress while keeping KL and value
+calibration materially safer than the faster arms. This is an empirical stability/throughput
+choice, not a claim that larger learning rates are universally better.
 
 ## Selected production parameters
 
 - Environments / threads: `160 / 16`
 - Rollout / update: `250 x 160 = 40,000 decisions`
-- PPO epochs / minibatch / microbatch: `2 / 8192 / 1536`
-- White-stage Muon / Adam LR: `1e-3 / 5e-4`
+- PPO epochs / minibatch / microbatch: `2 / 8192 / 1280`
+- White-stage Muon / Adam LR: `2e-3 / 1e-3`
 - Entropy tactical / macro: `0.003 / 0.004`
 - Target KL: `0.025`
 - Clip epsilon / max grad norm: `0.2 / 1.0`
 - EMA decay: `0.995`
-- Action space: `1381`
+- Entity slots: `66`
+- Action space: `1397`
 
 Later-stage LR annealing, entropy, target KL, and the 300M-stage boundaries remain those in the
 curriculum preset.

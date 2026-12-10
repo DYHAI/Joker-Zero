@@ -2,11 +2,11 @@
 //!
 //! Writes fixed-shape packed arrays:
 //! - `global_feats[D_GLOBAL]` (312 floats)
-//! - `token_valid[MAX_TOKENS]` (58 bools)
-//! - `token_kind[MAX_TOKENS]` (58 i16)
-//! - `token_center_id[MAX_TOKENS]` (58 i16; 0 = pad or face-down)
-//! - `token_slot_pos[MAX_TOKENS]` (58 i16; 0..15 for ordered zones Hand/Joker, -1 for unordered)
-//! - `token_feats[MAX_TOKENS * D_TOKEN]` (58 * 46 floats)
+//! - `token_valid[MAX_TOKENS]` (66 bools)
+//! - `token_kind[MAX_TOKENS]` (66 i16)
+//! - `token_center_id[MAX_TOKENS]` (66 i16; 0 = pad or face-down)
+//! - `token_slot_pos[MAX_TOKENS]` (66 i16; ordered Hand/Joker zones plus unordered zones)
+//! - `token_feats[MAX_TOKENS * D_TOKEN]` (66 * 46 floats)
 
 use jackdaw_core::area::AreaId;
 use jackdaw_core::card::{Card, EditionKind, Extra, ExtraVal, Facing, Seal, Suit};
@@ -779,7 +779,7 @@ pub fn encode_obs(
     }
 
     // ---- Encode fixed-slice Entity Tokens ----
-    // 1) Hand cards [0..16] — ORDERED zone (slot_pos = 0..15).
+    // 1) Hand cards [0..24] — ORDERED zone (slot_pos = 0..23).
     for (i, card) in gs.areas.hand().iter().take(MAX_HAND_TOKENS).enumerate() {
         let t = TOK_HAND_START + i;
         let sel = target_view.active && ((target_view.selected_mask & (1u32 << i)) != 0);
@@ -924,7 +924,7 @@ pub fn encode_obs(
         );
     }
 
-    // 7) Pack cards [52..58] — UNORDERED zone.
+    // 7) Pack cards [60..66] — UNORDERED zone.
     for (i, card) in gs
         .areas
         .pack_cards()

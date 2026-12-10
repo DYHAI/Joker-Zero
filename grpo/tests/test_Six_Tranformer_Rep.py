@@ -27,11 +27,13 @@ from prnt.env import (
     DECK_FEATURE_START,
     GLOBAL_CORE_FEATURES,
     HELD_TAG_FEATURE_START,
+    MAX_JOKER_TOKENS,
     MAX_TOKENS,
     NUM_BASE_CARDS,
     NUM_DECK_TOKENS,
     NUM_HELD_TAG_FEATURES,
     NUM_TAGS,
+    TOK_JOKER_START,
     FastBalatroVecEnv,
     load_center_keys,
 )
@@ -154,7 +156,7 @@ def test_semantic_model_forward_backward_condition_and_metadata() -> None:
     assert metadata["observation_schema"]["token_features"] == D_TOKEN
     assert metadata["observation_schema"]["card_feature_names"] == list(CARD_FEATURE_NAMES)
     assert metadata["observation_schema"]["global_features"] == D_GLOBAL == 1315
-    assert metadata["observation_schema"]["action_dim"] == ACTION_DIM == 1381
+    assert metadata["observation_schema"]["action_dim"] == ACTION_DIM == 1397
     assert metadata["observation_schema"]["global_core_features"] == GLOBAL_CORE_FEATURES
     assert len(GLOBAL_CONTEXT_FEATURE_NAMES) == GLOBAL_CORE_FEATURES - 272
     assert metadata["semantic_relations"]["hand_order_bias"] == "none"
@@ -429,7 +431,9 @@ def test_layer_specific_attention_bias_preserves_joker_order_not_hand_order() ->
     assert torch.equal(reference_bias, changed_bias)
 
     joker_slots = args[4].clone()
-    joker_slots[:, 16:28] = torch.arange(12).flip(0)
+    joker_slots[:, TOK_JOKER_START : TOK_JOKER_START + MAX_JOKER_TOKENS] = torch.arange(
+        MAX_JOKER_TOKENS
+    ).flip(0)
     with torch.no_grad():
         joker_x, _ = model._embed_inputs(
             args[0], args[1], args[2], args[3], joker_slots, args[5]
@@ -547,9 +551,9 @@ def test_curriculum_budget_and_checkpoint_loader(tmp_path: Path) -> None:
         if stage > 1:
             assert cfg.stakes.count(stage) * 10 == len(cfg.stakes) * 9
             assert all(cfg.stakes.count(easier) == 1 for easier in range(1, stage))
-    assert stage_config(1, tmp_path, seed=42).lr_muon == 1.0e-3
-    assert stage_config(1, tmp_path, seed=42).lr_adam == 5.0e-4
-    assert stage_config(1, tmp_path, seed=42).microbatch_size == 1536
+    assert stage_config(1, tmp_path, seed=42).lr_muon == 2.0e-3
+    assert stage_config(1, tmp_path, seed=42).lr_adam == 1.0e-3
+    assert stage_config(1, tmp_path, seed=42).microbatch_size == 1280
     assert (
         stage_config(8, tmp_path, seed=42).total_steps
         - stage_config(7, tmp_path, seed=42).total_steps
@@ -954,4 +958,4 @@ def test_policy_loaders_reject_top_level_model_class_mismatch(tmp_path: Path) ->
 
 def test_production_parameter_budget_is_frozen() -> None:
     model = SixTransformerRepNet()
-    assert sum(parameter.numel() for parameter in model.parameters()) == 8_281_880
+    assert sum(parameter.numel() for parameter in model.parameters()) == 8_283_928

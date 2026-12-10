@@ -71,7 +71,7 @@ def stage_config(stage: int, run_dir: Path, *, seed: int) -> TrainConfig:
     if not 1 <= stage <= 8:
         raise ValueError("stage must be in 1..8")
     lr_muon = (
-        1.0e-3,
+        2.0e-3,
         5.0e-4,
         4.0e-4,
         3.5e-4,
@@ -94,11 +94,8 @@ def stage_config(stage: int, run_dir: Path, *, seed: int) -> TrainConfig:
         stakes=stake_mixed_stakes(stage),
         total_steps=target_step,
         minibatch_size=8192,
-        # The effect-interaction biases add live score tensors in every block. On a 16 GiB
-        # card a 2048-row backward slice can exhaust memory; 1536 was both memory-safe and
-        # faster than 1024/1792 in the production-shape benchmark. The effective batch and
-        # optimizer update remain identical through gradient accumulation.
-        microbatch_size=1536,
+        # 1280 is within 0.5% of measured peak throughput and leaves safe optimizer headroom.
+        microbatch_size=1280,
         ppo_epochs=2,
         d_model=256,
         n_layers=6,

@@ -28,6 +28,7 @@ from prnt.env import (
     D_PREVIEW,
     D_TOKEN,
     HAND_WINDOW,
+    MAX_HAND_TOKENS,
     MAX_TOKENS,
     TOK_BOOSTER_START,
     TOK_CONSUMABLE_START,
@@ -41,7 +42,7 @@ from prnt.env import (
 )
 
 NUM_KINDS = 8  # 0=pad .. 7=pack_card
-NUM_SLOTS = 17  # 0=unordered (-1 shifted by +1), 1..16 = ordered slot 0..15
+NUM_SLOTS = MAX_HAND_TOKENS + 1  # unordered slot plus every ordered hand position
 
 # Token slice boundaries matching crates/balatro-fast/src/constants.rs
 HAND_SLICE = slice(TOK_HAND_START, TOK_JOKER_START)
@@ -427,13 +428,13 @@ class BalatroEntityNet(nn.Module):
 
         # ---- 4) Pure-RL Learned Ordering Heads (adjacent pairs) ----
         jokers = ent[:, JOKER_SLICE]  # (B, 12, D)
-        c_j = cls.unsqueeze(1).expand(b, 11, d)
+        c_j = cls.unsqueeze(1).expand(b, jokers.shape[1] - 1, d)
         swap_joker_logits = self.swap_joker_head(
             torch.cat([jokers[:, :-1], jokers[:, 1:], c_j], dim=-1)
         ).squeeze(-1)  # (B, 11)
 
         hand_all = ent[:, HAND_SLICE]  # (B, 16, D)
-        c_h = cls.unsqueeze(1).expand(b, 15, d)
+        c_h = cls.unsqueeze(1).expand(b, hand_all.shape[1] - 1, d)
         swap_hand_logits = self.swap_hand_head(
             torch.cat([hand_all[:, :-1], hand_all[:, 1:], c_h], dim=-1)
         ).squeeze(-1)  # (B, 15)

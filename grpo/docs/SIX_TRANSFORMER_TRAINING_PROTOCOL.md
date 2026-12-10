@@ -10,8 +10,8 @@ The formal entry point is:
 ```bash
 cd grpo
 nohup .venv/bin/python -m prnt.Six_Tranformer_Rep.curriculum \
-  --run-dir runs/Six_Tranformer_Rep-v1-20261210 \
-  > runs/Six_Tranformer_Rep-v1-20261210.log 2>&1 &
+  --run-dir runs/Six_Tranformer_Rep-v5-20261210 \
+  > runs/Six_Tranformer_Rep-v5-20261210.log 2>&1 &
 ```
 
 The curriculum refuses incompatible or pre-audit checkpoints through model/schema metadata.
@@ -21,12 +21,12 @@ The curriculum refuses incompatible or pre-audit checkpoints through model/schem
 - Six distinct Entity Transformer blocks: one prelude, four recurrent core blocks, one coda.
 - Recurrent core executed twice: `1 + 4 * 2 + 1 = 10` effective block passes.
 - `d_model=256`, `n_heads=4`, `d_ff=672`, `d_subset=64`.
-- Total trained parameters: 8,281,880.
+- Total trained parameters: 8,283,928.
 - Observation schema version 6.
 - 1315 global values: 387 core context, 128 x 7 public deck records, 32 ordered Tag records.
-- 58 entity slots with 46 dynamic features each.
+- 66 entity slots with 46 dynamic features each.
 - 637 x 16 exact play previews.
-- Action space 1381.
+- Action space 1397.
 
 ## Algorithm
 
@@ -48,7 +48,7 @@ The curriculum refuses incompatible or pre-audit checkpoints through model/schem
 | Decisions / PPO update | 40,000 |
 | PPO epochs | 2 |
 | Minibatch | 8,192 |
-| Microbatch | 1,536 |
+| Microbatch | 1,280 |
 | Gamma | 1.0 |
 | Tactical / macro lambda | 0.95 / 0.95 |
 | Clip epsilon | 0.2 |
@@ -56,14 +56,14 @@ The curriculum refuses incompatible or pre-audit checkpoints through model/schem
 | Value coefficient | 1.0 |
 | EMA decay | 0.995 |
 
-White-stage learning rate is `1e-3 / 5e-4` (Muon / Adam). Later stages anneal according to the
+White-stage learning rate is `2e-3 / 1e-3` (Muon / Adam). Later stages anneal according to the
 curriculum. Entropy is `0.003 / 0.004` on White and Red, then anneals.
 
 ## Curriculum
 
 | Stage | Stake mixture | Train until | Muon / Adam LR |
 | --- | --- | ---: | ---: |
-| White | 100% White | 10M | `1e-3 / 5e-4` |
+| White | 100% White | 10M | `2e-3 / 1e-3` |
 | Red | 90% Red + 10% White | 20M | `5e-4 / 2.5e-4` |
 | Green | 90% Green + 10% White/Red | 30M | `4e-4 / 2e-4` |
 | Black | 90% Black + 10% White-Green | 40M | `3.5e-4 / 1.75e-4` |

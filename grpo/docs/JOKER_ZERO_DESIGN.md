@@ -48,9 +48,9 @@ The appended context includes:
 
 ### Entity observations
 
-Joker-Zero uses 58 Entity slots rather than 54 and 46 dynamic card features rather than 32.
-The added capacity covers eight simultaneous Voucher candidates without silently truncating a
-legal shop state.
+Joker-Zero uses 66 Entity slots rather than 54 and 46 dynamic card features rather than 32.
+The added capacity covers eight simultaneous Voucher candidates and up to 24 hand cards without
+silently truncating a legal state.
 
 Important dynamic card fields that are explicit in Joker-Zero include:
 
@@ -116,11 +116,6 @@ The formal curriculum trains one model from scratch for all 15 decks:
 Every stage samples all 15 decks, and each stage resumes from the immediately preceding stage's
 `latest.pt`. Gold uses late-Ante Boss practice and plateau LR decay.
 
-Deck mixing is episode-level and uniform: every initial or automatic reset samples one of the 15
-decks independently of the Stake sampler. Rollouts therefore interleave all decks within each
-PPO update instead of training them in separate deck-specific stages. Evaluation remains split
-by deck so aggregate improvements cannot mask a regression on a specific deck.
-
 ## 6. Reliability and reproducibility work
 
 Joker-Zero adds or hardens:
@@ -130,7 +125,7 @@ Joker-Zero adds or hardens:
 - capacity assertions instead of silent slot truncation;
 - a shared Rust source of truth for action and token offsets;
 - live/replay evaluators using the same strict checkpoint loader as training;
-- eight Voucher slots/actions and a 1,381-action space;
+- eight Voucher slots/actions, 24 hand slots, and a 1,397-action space;
 - full public deck and Tag-set preservation;
 - hidden deck/RNG resampling tests that require byte-identical observations;
 - three consecutive full regression runs before formal training.
@@ -139,8 +134,8 @@ Joker-Zero adds or hardens:
 
 Production-shape tuning selected:
 
-- microbatch 1,536: near-maximum throughput with roughly 4 GiB VRAM headroom;
-- White-stage Muon/Adam LR `1e-3 / 5e-4`;
+- microbatch 1280: near-maximum throughput with safe VRAM headroom for the 66-token sequence;
+- White-stage Muon/Adam LR `2e-3 / 1e-3`;
 - tactical/macro entropy `0.003 / 0.004`;
 - target KL `0.025`;
 - PPO 2 epochs, minibatch 8,192;

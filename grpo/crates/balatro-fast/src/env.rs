@@ -1,7 +1,7 @@
 //! Single-environment state machine wrapping `jackdaw_core::game::Game`.
 //!
 //! Features:
-//! - Semantic fixed-slot action space (`ACTION_DIM = 1381`).
+//! - Semantic fixed-slot action space (`ACTION_DIM = 1397`).
 //! - 100% pure RL learned Joker & Hand ordering (`SwapJokerRight`, `SwapHandRight`, `SortHand`)
 //!   protected by both a per-turn free-move budget and an exact visited-order cycle guard.
 //! - Full 1..=3 card targeting sub-phase (`TargetSelect`) for every Tarot & Spectral card
@@ -300,7 +300,7 @@ impl SingleEnv {
         out
     }
 
-    /// Build the exact legality mask over `ACTION_DIM = 1381` (`0` = illegal, `1` = legal).
+    /// Build the exact legality mask over `ACTION_DIM = 1397` (`0` = illegal, `1` = legal).
     pub fn write_action_mask(&self, mask: &mut [u8]) {
         debug_assert_eq!(mask.len(), ACTION_DIM);
         mask.fill(0);
