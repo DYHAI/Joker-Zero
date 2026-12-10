@@ -149,6 +149,7 @@ def test_semantic_model_forward_backward_condition_and_metadata() -> None:
 
     metadata = model.experiment_config
     assert metadata["model_class"] == "SixTransformerRepNet"
+    assert metadata["release_version"] == 9
     assert (
         metadata["architecture"]
         == "six_transformer_rep_lossless_public_context_fixed_loop"
@@ -165,7 +166,8 @@ def test_semantic_model_forward_backward_condition_and_metadata() -> None:
     assert metadata["observation_schema"]["action_dim"] == ACTION_DIM == 1470
     assert metadata["implementation_revision"] == 4
     assert metadata["observation_schema"]["version"] == 8
-    assert metadata["observation_schema"]["token_packing"]["enabled"] is True
+    assert metadata["observation_schema"]["token_packing"]["enabled"] is False
+    assert model.dynamic_tokens is False
     assert metadata["joker_relative_bias"]["offsets"] == 2 * MAX_JOKER_TOKENS - 1
     assert metadata["observation_schema"]["global_core_features"] == GLOBAL_CORE_FEATURES
     assert len(GLOBAL_CONTEXT_FEATURE_NAMES) == GLOBAL_CORE_FEATURES - 272
@@ -572,7 +574,9 @@ def test_curriculum_budget_and_checkpoint_loader(tmp_path: Path) -> None:
             assert all(cfg.stakes.count(easier) == 1 for easier in range(1, stage))
     assert stage_config(1, tmp_path, seed=42).lr_muon == 2.0e-3
     assert stage_config(1, tmp_path, seed=42).lr_adam == 1.0e-3
-    assert stage_config(1, tmp_path, seed=42).microbatch_size == 896
+    stage_one = stage_config(1, tmp_path, seed=42)
+    assert stage_one.microbatch_size == 896
+    assert stage_one.save_every == 50
     assert (
         stage_config(8, tmp_path, seed=42).total_steps
         - stage_config(7, tmp_path, seed=42).total_steps

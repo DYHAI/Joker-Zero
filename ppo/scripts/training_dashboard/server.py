@@ -231,6 +231,9 @@ class TrainingReader:
                         "token_active_max": finite_float(row.get("token_active_max")),
                         "token_bucket_mean": finite_float(row.get("token_bucket_mean")),
                         "token_bucket_max": finite_float(row.get("token_bucket_max")),
+                        "token_required_bucket_max": finite_float(
+                            row.get("token_required_bucket_max")
+                        ),
                         "eval_ante": finite_float(row.get("eval_mean_ante")),
                         "eval_win_rate": finite_float(row.get("eval_win_rate")),
                         "eval_rounds": finite_float(row.get("eval_mean_rounds")),
@@ -292,6 +295,9 @@ class TrainingReader:
                 "token_active_max": finite_float(latest.get("token_active_max")),
                 "token_bucket_mean": finite_float(latest.get("token_bucket_mean")),
                 "token_bucket_max": finite_float(latest.get("token_bucket_max")),
+                "token_required_bucket_max": finite_float(
+                    latest.get("token_required_bucket_max")
+                ),
             },
             "model": {
                 "parameters": self._parameter_count(),

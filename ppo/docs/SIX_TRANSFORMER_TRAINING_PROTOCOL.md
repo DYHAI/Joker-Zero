@@ -10,8 +10,8 @@ The formal entry point is:
 ```bash
 cd ppo
 nohup .venv/bin/python -m prnt.Six_Tranformer_Rep.curriculum \
-  --run-dir runs/Six_Tranformer_Rep-v8-20261210 \
-  > runs/Six_Tranformer_Rep-v8-20261210.log 2>&1 &
+  --run-dir runs/Six_Tranformer_Rep-v9-20261211 \
+  > runs/Six_Tranformer_Rep-v9-20261211.log 2>&1 &
 ```
 
 The curriculum refuses incompatible or pre-audit checkpoints through model/schema metadata.
@@ -25,8 +25,8 @@ The curriculum refuses incompatible or pre-audit checkpoints through model/schem
 - Observation schema version 8.
 - 1315 global values: 387 core context, 128 x 7 public deck records, 32 ordered Tag records.
 - Fixed 115-slot capacity with 46 dynamic features each.
-- Active tokens are compacted into `16/32/48/64/80/96/116` buckets before the transformer and
-  scattered back to fixed slots before action heads.
+- Every forward uses the fixed `1 Global + 115 entity = 116` sequence. Padding masks inactive
+  keys, so rollout and PPO optimization use one stable Shape.
 - 637 x 16 exact play previews.
 - Action space 1470, including 33 lossless Voucher candidates.
 

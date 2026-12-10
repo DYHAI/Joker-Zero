@@ -23,10 +23,16 @@ value heads. A regression test verifies this rather than relying on visual inspe
 The encoder also asserts that every entity zone fits its fixed capacity; a legal state can never
 be silently truncated.
 
-The model compacts only `tok_valid=True` entities before the transformer trunk and pads the
-microbatch to the smallest fixed bucket in `16, 32, 48, 64, 80, 96, 116`. Trunk outputs are
-scattered back to the fixed 115 entity slots before pointer/action heads run. This preserves every
-action ID while avoiding attention and FFN work over inactive slots.
+Production v9 training, using observation schema v8, executes the complete fixed sequence on
+every forward:
+
+```text
+1 Global Token + 115 entity slots = 116 positions
+```
+
+Inactive entities remain in their fixed slots and are excluded as attention keys by the padding
+mask. The same Shape is used for rollout, bootstrap, PPO update, evaluation, and live inference,
+so a state never changes CUDA kernels or compiled graphs between behavior and optimization.
 
 ## Global feature blocks
 

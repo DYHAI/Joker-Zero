@@ -6,6 +6,7 @@ import gc
 import json
 import shutil
 from dataclasses import asdict
+from functools import partial
 from pathlib import Path
 from typing import Any
 
@@ -225,7 +226,10 @@ def run_curriculum(run_dir: Path) -> None:
                 "train_config": asdict(cfg),
             },
         )
-        metrics = train(cfg, SixTransformerRepNet)
+        metrics = train(
+            cfg,
+            partial(SixTransformerRepNet, dynamic_tokens=False),
+        )
         reached = int(metrics.get("step", 0))
         if reached < target_step:
             _append_event(

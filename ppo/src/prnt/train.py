@@ -881,7 +881,14 @@ def train(
             token_lengths = buf.tok_valid.sum(dim=-1).long() + 1
             boundary_tensor = torch.tensor(TOKEN_LENGTH_BUCKETS, dtype=torch.int64)
             token_bucket_indices = torch.bucketize(token_lengths, boundary_tensor)
-            token_bucket_lengths = boundary_tensor[token_bucket_indices]
+            required_bucket_lengths = boundary_tensor[token_bucket_indices]
+            if bool(getattr(raw_model, "dynamic_tokens", False)):
+                used_bucket_lengths = required_bucket_lengths
+            else:
+                used_bucket_lengths = torch.full_like(
+                    required_bucket_lengths,
+                    MAX_TOKENS + 1,
+                )
             token_histogram = torch.bincount(
                 token_bucket_indices.flatten(),
                 minlength=len(TOKEN_LENGTH_BUCKETS),
@@ -890,8 +897,10 @@ def train(
                 "token_active_mean": float(token_lengths.float().mean()),
                 "token_active_p95": float(torch.quantile(token_lengths.float(), 0.95)),
                 "token_active_max": float(token_lengths.max()),
-                "token_bucket_mean": float(token_bucket_lengths.float().mean()),
-                "token_bucket_max": float(token_bucket_lengths.max()),
+                "token_required_bucket_mean": float(required_bucket_lengths.float().mean()),
+                "token_required_bucket_max": float(required_bucket_lengths.max()),
+                "token_bucket_mean": float(used_bucket_lengths.float().mean()),
+                "token_bucket_max": float(used_bucket_lengths.max()),
             }
             token_packing_metrics.update(
                 {

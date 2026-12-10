@@ -50,8 +50,8 @@ The appended context includes:
 
 Joker-Zero uses a 115-slot capacity rather than 54 and 46 dynamic card features rather than 32.
 The capacity covers 48 hand cards plus the complete worst case of one shop Voucher and 32 held
-Voucher Tags. Active slots are compacted into fixed length buckets before the transformer trunk,
-so this lossless capacity does not force every update to pay for all 115 slots.
+Voucher Tags. Production training always executes the fixed `1 Global + 115 entity` sequence.
+Inactive slots are masked and never silently truncated.
 
 Important dynamic card fields that are explicit in Joker-Zero include:
 
@@ -128,8 +128,7 @@ Joker-Zero adds or hardens:
 - a shared Rust source of truth for action and token offsets;
 - live/replay evaluators using the same strict checkpoint loader as training;
 - 33 Voucher slots/actions, 48 hand slots, and a 1,470-action space;
-- active-token compaction into `16/32/48/64/80/96/116` buckets with fixed-slot scatter for
-  pointer and ordering heads;
+- one fixed `116`-position CUDA/compile Shape shared by rollout and PPO update;
 - full public deck and Tag-set preservation;
 - hidden deck/RNG resampling tests that require byte-identical observations;
 - three consecutive full regression runs before formal training.
@@ -138,7 +137,7 @@ Joker-Zero adds or hardens:
 
 Production-shape tuning selected:
 
-- microbatch 896 is used for the 116-token worst-case bucket;
+- microbatch 896 is used for the fixed 116-token sequence;
 - fixed Muon/Adam LR `2e-3 / 1e-3` through every stage;
 - tactical/macro entropy `0.003 / 0.004`;
 - target KL `0.025`;

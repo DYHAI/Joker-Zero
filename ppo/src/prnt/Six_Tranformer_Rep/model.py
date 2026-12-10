@@ -83,6 +83,7 @@ NUM_STAKES = 8
 NUM_DECKS_WITH_FALLBACK = 16
 SEMANTIC_EFFECT_DIM = 28
 OBSERVATION_SCHEMA_VERSION = 8
+MODEL_RELEASE_VERSION = 9
 if len(CARD_FEATURE_NAMES) != D_TOKEN:
     raise RuntimeError(
         f"card feature schema has {len(CARD_FEATURE_NAMES)} names, Rust emits {D_TOKEN}"
@@ -437,7 +438,7 @@ class SixTransformerRepNet(BalatroEntityNet):
         core_loops: int = 2,
         injection_scale: float = 0.5,
         semantic_dim: int = 8,
-        dynamic_tokens: bool = True,
+        dynamic_tokens: bool = False,
         token_bucket_override: int | None = None,
     ) -> None:
         resolved = cfg or ModelConfig(n_layers=6, n_heads=4, d_ff=672)
@@ -625,6 +626,7 @@ class SixTransformerRepNet(BalatroEntityNet):
     def experiment_config(self) -> dict[str, Any]:
         return {
             "architecture": "six_transformer_rep_lossless_public_context_fixed_loop",
+            "release_version": MODEL_RELEASE_VERSION,
             "implementation_revision": 4,
             "model_class": type(self).__name__,
             "model_config": asdict(self.cfg),

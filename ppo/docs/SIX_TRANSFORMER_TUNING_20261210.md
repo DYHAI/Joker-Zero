@@ -109,7 +109,7 @@ choice, not a claim that larger learning rates are universally better.
 - EMA decay: `0.995`
 - Fixed entity capacity: `115`
 - Action space: `1470`
-- Token packing: active tokens into `16/32/48/64/80/96/116` buckets
+- Token sequence: fixed `1 Global + 115 entities = 116` positions
 
 Later-stage entropy, target KL, and the 300M-stage boundaries remain those in the curriculum
 preset. Learning rate is intentionally fixed through all stages.
@@ -130,7 +130,7 @@ to 48 hand slots, producing 90 entity tokens and 1,445 actions.
 The historical v7 choice was **1024**. It matched 8,192 exactly and reached that earlier
 workload's throughput plateau. It was superseded by the v8 token-bucket and Voucher audit below.
 
-## Voucher-32 / dynamic-token v8 rebuild
+## Voucher-32 / fixed-token v9 production run
 
 The first v7 run stopped at 2.88M decisions because the shop contained more than eight Voucher
 candidates. Held Tags already support 32 ordered entries, so the complete bound is one base shop
@@ -139,19 +139,20 @@ slots/actions, 115 fixed entity slots, and 1,470 actions. Parameter count remain
 because Voucher and other pointer heads score token embeddings rather than owning one output
 weight per slot.
 
-Token packing removes inactive slots before the Transformer trunk and uses fixed length buckets:
+The dynamic-bucket experiment was rejected after numerical instability exposed inconsistent
+Shapes between rollout and PPO microbatches. Production v9 always executes the complete fixed
+sequence:
 
-| Active tokens | Packed bucket | Microbatch | Peak allocated | Peak reserved | One-PPO-microbatch rate |
-| ---: | ---: | ---: | ---: | ---: | ---: |
-| 49 | 64 | 1,024 | 9.30 GiB | 9.46 GiB | 2,621 states/s |
-| 116 | 116 | 896 | 14.10 GiB | 14.14 GiB | 1,020 states/s |
+| Sequence | Microbatch | Peak allocated | Peak reserved | One-PPO-microbatch rate |
+| ---: | ---: | ---: | ---: | ---: |
+| 116 tokens | 896 | 13.81 GiB | 13.93 GiB | 2,823 states/s |
 
-The worst-case 116-token bucket is the production memory constraint, so the formal microbatch is
-896. Smaller buckets remain capable of larger microbatches, but a single fixed value avoids
-OOM-dependent training behavior and keeps PPO optimization deterministic across updates.
+The fixed sequence uses the same CUDA kernels and compiled graph for rollout, bootstrap, PPO,
+evaluation, and live inference. Microbatch 1024 exceeds the 16 GB card's memory; 896 is retained.
 
-The v8 run starts from scratch in `Six_Tranformer_Rep-v8-20261210`; metrics and checkpoints from
-the failed v7 run are retained for diagnosis but are not reused as training state.
+The v9 run starts from scratch in `Six_Tranformer_Rep-v9-20261211`; metrics and checkpoints from
+the failed v7 and dynamic-v8 experiments are retained for diagnosis but are not reused as
+training state.
 
 ## Post-training audit fixes
 

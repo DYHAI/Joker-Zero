@@ -44,6 +44,8 @@ def experiment_metadata_compatible(saved: Any, expected: dict[str, Any]) -> bool
         return False
 
     normalized = deepcopy(saved)
+    if "release_version" in expected and "release_version" not in normalized:
+        normalized["release_version"] = expected["release_version"]
     normalized["implementation_revision"] = expected["implementation_revision"]
     normalized_schema = normalized["observation_schema"]
     normalized_schema["version"] = expected_schema["version"]
@@ -92,11 +94,22 @@ def create_policy_from_checkpoint(
             "semantic_relations",
             model_class,
         )
+        observation_schema = experiment.get("observation_schema", {})
+        token_packing = (
+            observation_schema.get("token_packing", {})
+            if isinstance(observation_schema, dict)
+            else {}
+        )
         model = SixTransformerRepNet(
             model_config,
             core_loops=int(loop_config["core_loops"]),
             injection_scale=float(loop_config["injection_scale"]),
             semantic_dim=int(semantic_relations.get("latent_dim", 8)),
+            dynamic_tokens=bool(
+                token_packing.get("enabled", False)
+                if isinstance(token_packing, dict)
+                else False
+            ),
         )
     elif model_class == "LLMStableLoopNet":
         loop_config = _require_mapping(experiment, "loop_config", model_class)

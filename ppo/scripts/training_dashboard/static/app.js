@@ -153,7 +153,8 @@
       finite(training.token_active_mean) && finite(training.token_active_max)
         ? `有效均值 ${training.token_active_mean.toFixed(1)} · ` +
           `P95 ${finite(training.token_active_p95) ? training.token_active_p95.toFixed(0) : "—"} · ` +
-          `峰值 ${training.token_active_max.toFixed(0)}`
+          `峰值 ${training.token_active_max.toFixed(0)} · ` +
+          `所需桶 ${finite(training.token_required_bucket_max) ? training.token_required_bucket_max.toFixed(0) : "—"}`
         : "等待有效 Token 数据";
 
     $("stepsPerMinute").textContent = finite(training.steps_per_minute)
@@ -636,7 +637,7 @@
       format: (value) => value.toFixed(3),
     });
     renderLineChart("tokenChart", tokenSeries, {
-      title: "有效 Token 均值与使用桶",
+      title: "有效 Token 均值与固定槽位",
       color: "#55758a",
       secondarySeries: tokenBucketSeries,
       secondaryLabel: "使用桶",
@@ -659,7 +660,8 @@
         : "—";
     $("tokenChartNote").textContent =
       finite(latest?.token_active_p95) && finite(latest?.token_active_max)
-        ? `P95 ${latest.token_active_p95.toFixed(0)} · 峰值 ${latest.token_active_max.toFixed(0)} tokens`
+        ? `P95 ${latest.token_active_p95.toFixed(0)} · 峰值 ${latest.token_active_max.toFixed(0)} · ` +
+          `本 update 所需桶 ${finite(latest?.token_required_bucket_max) ? latest.token_required_bucket_max.toFixed(0) : "—"}`
         : "等待 Token 分桶数据";
   }
 

@@ -3,7 +3,7 @@
 The checked-in `curriculum_config.json` is the exact configuration generated for:
 
 ```text
-runs/Six_Tranformer_Rep-v8-20261210
+runs/Six_Tranformer_Rep-v9-20261211
 ```
 
 It records all eight stages, stake mixtures, deck lists, seeds, learning rates, entropy
@@ -31,11 +31,10 @@ Saved-state late-Ante replay and Boss Practice are disabled.
 
 Fresh-machine requirements are Python 3.12, Rust 1.88+, `uv`, a C/C++ linker, network access for
 the first dependency build, about 30 GB free disk, at least 32 GB RAM, and a 16 GB NVIDIA GPU for
-the default microbatch 896 and 116-token worst-case bucket.
+the default microbatch 896 and fixed 116-token sequence.
 
-Active entity tokens are compacted into fixed `16/32/48/64/80/96/116` buckets before the
-Transformer trunk and scattered back to fixed action slots afterward. The dashboard reports the
-latest update's maximum bucket in real time.
+Every forward executes `1 Global Token + 115 entities`; inactive slots are masked in place. The
+dashboard reports active-token statistics and the fixed execution length in real time.
 
 The live training directory is excluded from Git. It contains `latest.pt`, `best.pt`,
 optimizer/EMA state, metrics, diagnostics, and stage manifests.
