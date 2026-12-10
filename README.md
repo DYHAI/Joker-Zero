@@ -52,15 +52,9 @@ tactical and macro critic heads.
 
 ![Joker-Zero v7 English architecture diagram](ppo/docs/assets/six_transformer_v7_architecture.png)
 
-[Open the English PDF](ppo/docs/assets/six_transformer_v7_architecture.pdf) or
-[SVG](ppo/docs/assets/six_transformer_v7_architecture.svg).
-
 ### 中文版
 
 ![Joker-Zero v7 中文模型结构图](ppo/docs/assets/six_transformer_v7_architecture_zh.png)
-
-[打开中文 PDF](ppo/docs/assets/six_transformer_v7_architecture_zh.pdf) 或
-[SVG](ppo/docs/assets/six_transformer_v7_architecture_zh.svg)。
 
 The full design comparison is in
 [`ppo/docs/JOKER_ZERO_DESIGN.md`](ppo/docs/JOKER_ZERO_DESIGN.md).

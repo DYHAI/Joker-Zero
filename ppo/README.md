@@ -22,15 +22,9 @@ tactical and macro critic heads.
 
 ![Joker-Zero v7 English architecture diagram](docs/assets/six_transformer_v7_architecture.png)
 
-[Open the English PDF](docs/assets/six_transformer_v7_architecture.pdf) or
-[SVG](docs/assets/six_transformer_v7_architecture.svg).
-
 ### 中文版
 
 ![Joker-Zero v7 中文模型结构图](docs/assets/six_transformer_v7_architecture_zh.png)
-
-[打开中文 PDF](docs/assets/six_transformer_v7_architecture_zh.pdf) 或
-[SVG](docs/assets/six_transformer_v7_architecture_zh.svg)。
 
 ## BalatroAI Blue Deck checkpoints
 
