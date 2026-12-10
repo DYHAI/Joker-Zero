@@ -8,6 +8,9 @@ Transformer and two-timescale PPO ideas from that MIT-licensed project. The repr
 semantic encoder, curriculum, capacity fixes, tuning, and current training run are independently
 developed here; this is not an official PRNT reproduction.
 
+The concrete architectural, observation, fusion, curriculum, reliability, and tuning differences
+are documented in [`docs/JOKER_ZERO_DESIGN.md`](../../../docs/JOKER_ZERO_DESIGN.md).
+
 ## Formal entry point
 
 Start and resume the 300M-step curriculum only through this module:
