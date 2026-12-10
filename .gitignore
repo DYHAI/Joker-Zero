@@ -1,0 +1,14 @@
+.DS_Store
+.venv/
+__pycache__/
+*.py[cod]
+.pytest_cache/
+.ruff_cache/
+target/
+training/runs/
+training/*.log
+grpo/models/
+grpo/eval-cache/
+grpo/runs/
+*.pt
+*.mp4
