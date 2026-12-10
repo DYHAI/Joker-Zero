@@ -20,6 +20,16 @@ STAGE_BUDGET = 10_000_000
 TOTAL_BUDGET = 300_000_000
 GOLD_BUDGET = TOTAL_BUDGET - 7 * STAGE_BUDGET
 STAGE_NAMES = ("white", "red", "green", "black", "blue", "purple", "orange", "gold")
+PRNT_LR_SCHEDULE = (
+    (1.0e-3, 5.0e-4),
+    (5.0e-4, 2.5e-4),
+    (3.0e-4, 1.5e-4),
+    (2.5e-4, 1.25e-4),
+    (2.5e-4, 1.25e-4),
+    (1.25e-4, 6.25e-5),
+    (1.25e-4, 6.25e-5),
+    (1.25e-4, 6.25e-5),
+)
 
 
 def stake_mixed_stakes(stage: int) -> tuple[int, ...]:
@@ -73,8 +83,7 @@ def stage_config(stage: int, run_dir: Path, *, seed: int) -> TrainConfig:
     """Build a stage whose target is from zero so the new branch cannot load old weights."""
     if not 1 <= stage <= 8:
         raise ValueError("stage must be in 1..8")
-    lr_muon = 2.0e-3
-    lr_adam = 1.0e-3
+    lr_muon, lr_adam = PRNT_LR_SCHEDULE[stage - 1]
     ent_tac = (0.0030, 0.0030, 0.0028, 0.0026, 0.0024, 0.0022, 0.0020, 0.0018)[stage - 1]
     ent_mac = (0.0040, 0.0040, 0.0038, 0.0036, 0.0034, 0.0032, 0.0030, 0.0025)[stage - 1]
     target_kl = 0.025 if stage <= 4 else 0.0225 if stage <= 6 else 0.020
@@ -228,7 +237,7 @@ def run_curriculum(run_dir: Path) -> None:
         )
         metrics = train(
             cfg,
-            partial(SixTransformerRepNet, dynamic_tokens=False),
+            partial(SixTransformerRepNet, dynamic_tokens=True),
         )
         reached = int(metrics.get("step", 0))
         if reached < target_step:

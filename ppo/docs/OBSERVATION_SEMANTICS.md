@@ -23,16 +23,15 @@ value heads. A regression test verifies this rather than relying on visual inspe
 The encoder also asserts that every entity zone fits its fixed capacity; a legal state can never
 be silently truncated.
 
-Production v9 training, using observation schema v8, executes the complete fixed sequence on
+Production v9 dynamic training uses observation schema v8 and compacts the active entities before
 every forward:
 
 ```text
-1 Global Token + 115 entity slots = 116 positions
+1 Global Token + active entities, padded to a fixed bucket
 ```
 
-Inactive entities remain in their fixed slots and are excluded as attention keys by the padding
-mask. The same Shape is used for rollout, bootstrap, PPO update, evaluation, and live inference,
-so a state never changes CUDA kernels or compiled graphs between behavior and optimization.
+Buckets are `16, 32, 48, 64, 80, 96, 116`. Trunk outputs are scattered back to the fixed 115
+entity slots before action heads run. A 116-token sequence remains the lossless worst case.
 
 ## Global feature blocks
 

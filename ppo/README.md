@@ -14,8 +14,8 @@
 ## Six Transformer v9 architecture
 
 The diagrams below are generated from the v9 model implementation and observation schema. They
-show the fixed `1 Global + 115 entity` sequence, structured global and run-condition encodings,
-exact play
+show the 115-slot entity contract with dynamic token buckets, structured global and run-condition
+encodings, exact play
 previews, the `1 prelude + 4 shared core blocks x 2 loops + 1 coda` transformer, and the separate
 tactical and macro critic heads.
 
@@ -182,7 +182,7 @@ You need [uv](https://docs.astral.sh/uv/), Rust 1.88 or newer, Python 3.12, Git,
 C/C++ linker toolchain such as `build-essential`. The first `uv sync` needs network access to PyPI
 and the pinned `jackdaw-balatro` GitHub dependency.
 
-The default v9 microbatch 896 requires a 16 GB NVIDIA GPU (the fixed 116-token sequence peaks
+The default v9 microbatch 896 requires a 16 GB NVIDIA GPU (the 116-token worst case peaks
 near 14.1 GiB) and
 at least 32 GB system RAM. Reserve roughly 30 GB of disk for the environment, build files,
 checkpoints, and logs. On an 8 GB GPU, reduce the microbatch and re-benchmark before training.
@@ -198,17 +198,18 @@ uv run pytest  # runs the tests (about 20 seconds)
 
 ```bash
 uv run python -m prnt.Six_Tranformer_Rep.curriculum \
-  --run-dir runs/Six_Tranformer_Rep-v9-20261211
+  --run-dir runs/Six_Tranformer_Rep-v9-dynamic-20261211
 ```
 
 This starts the formal from-scratch curriculum: all 15 decks progress through White, Red, Green,
-Black, Blue, Purple, Orange, and Gold for 300M decisions. Every stage uses Muon/Adam learning
-rates `2e-3 / 1e-3`; saved-state late-Ante replay and Boss Practice are disabled.
+Black, Blue, Purple, Orange, and Gold for 300M decisions. The Muon/Adam schedule follows PRNT:
+`1e-3/5e-4` in White, decaying to `1.25e-4/6.25e-5` by Purple-Gold. Saved-state late-Ante replay
+and Boss Practice are disabled.
 
 ### Evaluate
 
 ```bash
-uv run python scripts/eval_matrix.py runs/Six_Tranformer_Rep-v9-20261211/latest.pt --no-ema \
+uv run python scripts/eval_matrix.py runs/Six_Tranformer_Rep-v9-dynamic-20261211/latest.pt --no-ema \
   --split final --stake-seeds 0 --deck-seeds 100 --gold-deck-seeds 200
 ```
 

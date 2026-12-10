@@ -637,7 +637,7 @@
       format: (value) => value.toFixed(3),
     });
     renderLineChart("tokenChart", tokenSeries, {
-      title: "有效 Token 均值与固定槽位",
+      title: "有效 Token 均值与动态桶",
       color: "#55758a",
       secondarySeries: tokenBucketSeries,
       secondaryLabel: "使用桶",

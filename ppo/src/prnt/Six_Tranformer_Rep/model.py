@@ -438,7 +438,7 @@ class SixTransformerRepNet(BalatroEntityNet):
         core_loops: int = 2,
         injection_scale: float = 0.5,
         semantic_dim: int = 8,
-        dynamic_tokens: bool = False,
+        dynamic_tokens: bool = True,
         token_bucket_override: int | None = None,
     ) -> None:
         resolved = cfg or ModelConfig(n_layers=6, n_heads=4, d_ff=672)

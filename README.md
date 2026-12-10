@@ -35,9 +35,10 @@ does not claim to reproduce PRNT's published benchmark results.
   randomization, synergy, targeting, and Perishable urgency.
 - **All-deck curriculum:** all 15 decks advance through an eight-stage 300M-decision curriculum,
   ending with a 90/10 Gold-to-earlier-stake mix.
-- **Measured tuning and reliability:** production microbatch is 896 for the fixed 116-token sequence;
-  Muon/Adam LR is fixed at `2e-3 / 1e-3` through every stage; schema checks, capacity
-  assertions, atomic saves, and strict live/eval loaders are used for reproducible training.
+- **Measured tuning and reliability:** production microbatch is 896 for the 116-token worst case;
+  active tokens use `16/32/48/64/80/96/116` buckets; Muon/Adam follows PRNT's decaying learning
+  rate schedule; schema checks, capacity assertions, atomic saves, and strict live/eval loaders
+  are used for reproducible training.
 - **Post-audit fixes:** Joker-order bias follows the 24-card token layout dynamically, Muon is
   restricted to hidden block matrices, replay-start limits are explicit, and saved-state replay
   is disabled for the production curriculum.
@@ -45,7 +46,7 @@ does not claim to reproduce PRNT's published benchmark results.
 ## Model architecture
 
 The diagrams below are generated from the v9 model implementation and observation schema. They
-show the fixed 116-position entity sequence, structured global and run-condition encodings, exact play
+show dynamic entity buckets up to 116 positions, structured global and run-condition encodings, exact play
 previews, the `1 prelude + 4 shared core blocks x 2 loops + 1 coda` transformer, and the separate
 tactical and macro critic heads.
 
@@ -159,14 +160,14 @@ The exact 300M-decision curriculum used by the current run is:
    and trains to its global step boundary at the same fixed learning rate. Gold uses a reset
    sampler of 90% Gold and 10% uniformly replayed earlier stakes.
 
-The currently active formal run is `Six_Tranformer_Rep-v9-20261211`. Its exact generated
+The currently active formal run is `Six_Tranformer_Rep-v9-dynamic-20261211`. Its exact generated
 configuration is committed in [`training/curriculum_config.json`](training/curriculum_config.json),
 and launch/progress notes are in [`training/STATUS.md`](training/STATUS.md).
 
 ## Reproduce
 
 Requirements: Python 3.12, Rust 1.88+, `uv`, Git, a C/C++ linker toolchain, network access for the
-first dependency build, at least 32 GB RAM, and roughly 30 GB free disk. The fixed v9 sequence
+first dependency build, at least 32 GB RAM, and roughly 30 GB free disk. The 116-token worst case
 peaks near 14.1 GiB of VRAM at microbatch 896, so a 16 GB NVIDIA GPU is required; an 8 GB GPU needs a smaller
 microbatch and a new memory/throughput benchmark.
 
@@ -182,7 +183,7 @@ Start the 300M-step curriculum:
 ./training/run.sh
 ```
 
-The script creates `training/runs/Six_Tranformer_Rep-v9-20261211`. Checkpoints, run logs, and
+The script creates `training/runs/Six_Tranformer_Rep-v9-dynamic-20261211`. Checkpoints, run logs, and
 evaluation output are intentionally excluded from Git and should be published separately.
 
 ## Evaluate
@@ -238,9 +239,9 @@ benchmark 结果。
   和 Perishable 紧急度。
 - **全牌组课程：** 15 个牌组共同通过 8 阶段、3 亿决策课程，最后以 90% Gold + 10% 早期 Stake
   的混合继续训练。
-- **实测调参与可靠性：** 固定 116 Token 序列使用 microbatch 896；全部阶段固定使用
-  `2e-3 / 1e-3`（Muon / Adam）；使用 schema 校验、容量断言、原子保存和统一的严格评估/直播
-  加载器保证可复现性。
+- **实测调参与可靠性：** 116 Token 最坏情况使用 microbatch 896；有效 Token 使用
+  `16/32/48/64/80/96/116` 动态桶；Muon/Adam 使用 PRNT 递减学习率；使用 schema 校验、
+  容量断言、原子保存和统一的严格评估/直播加载器保证可复现性。
 - **审计修复：** Joker 顺序偏置会随 24 手牌 token 布局动态定位；Muon 只接收隐藏 block
   矩阵；重放启动上限显式受控；正式课程关闭保存状态回放。
 
@@ -253,8 +254,8 @@ benchmark 结果。
 - `d_model=256`、`n_heads=4`、`d_ff=672`、`d_subset=64`。
 - 8,290,072 个参数。
 - 1,315 维全局上下文，包括 128 张公开 deck set 和 32 个有序 Tag。
-- 115 个固定实体槽，每槽 46 个动态卡牌特征，加 1 个 Global Token，每次前向固定为
-  116 个位置。
+- 115 个固定实体槽，每槽 46 个动态卡牌特征，加 1 个 Global Token；有效 Token 动态压缩到
+  `16/32/48/64/80/96/116` 长度桶。
 - 637 × 16 维合法出牌精确分数预览。
 - 1,470 个语义动作，其中包含 33 个无损 Voucher 候选。
 - Two-timescale SMDP PPO、Muon/AdamW 和 EMA checkpoint 选择。
@@ -338,14 +339,14 @@ benchmark 结果。
 8. **阶段切换：** 每个阶段只从上一阶段 `latest.pt` 继续，并训练到自己的全局 step 边界。
    学习率全程固定；Gold reset 采样为 90% Gold + 10% 均匀重放的早期 Stake。
 
-当前正式运行名为 `Six_Tranformer_Rep-v9-20261211`。完整生成配置已提交到
+当前正式运行名为 `Six_Tranformer_Rep-v9-dynamic-20261211`。完整生成配置已提交到
 [`training/curriculum_config.json`](training/curriculum_config.json)，启动和进度记录见
 [`training/STATUS.md`](training/STATUS.md)。
 
 ## 复现
 
 要求：Python 3.12、Rust 1.88+、`uv`、Git、C/C++ 链接工具链，首次构建依赖时需要网络访问；
-建议至少 32 GB 内存和约 30 GB 可用磁盘。v9 固定 116 Token 序列在 microbatch 896 下约占用 14.1 GiB 显存，
+建议至少 32 GB 内存和约 30 GB 可用磁盘。116 Token 最坏桶在 microbatch 896 下约占用 14.1 GiB 显存，
 因此需要 16 GB NVIDIA GPU；8 GB GPU 必须降低 microbatch 并重新测试显存和吞吐。
 
 ```bash
@@ -360,7 +361,7 @@ uv run pytest -q
 ./training/run.sh
 ```
 
-脚本会创建 `training/runs/Six_Tranformer_Rep-v9-20261211`。checkpoint、运行日志和评估输出
+脚本会创建 `training/runs/Six_Tranformer_Rep-v9-dynamic-20261211`。checkpoint、运行日志和评估输出
 不进入 Git，应单独发布。
 
 ## 评估

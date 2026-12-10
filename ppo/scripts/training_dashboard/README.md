@@ -16,5 +16,5 @@ training log, `nvidia-smi`, `/proc`, and the Intel RAPL package energy counter. 
 card reports progress within that stage, while the global card and curves use cumulative training
 steps. Curves retain all completed stages and mark stage boundaries; resource sparklines keep a
 short browser-side rolling history. A Token card shows mean, P95, peak active-token counts and the
-fixed 116-position execution length. A fourth training curve plots active-token mean and the fixed
-used sequence length against cumulative global steps. Data refreshes every 1.5 seconds.
+latest required bucket. A fourth training curve plots active-token mean and dynamic bucket length
+against cumulative global steps. Data refreshes every 1.5 seconds.

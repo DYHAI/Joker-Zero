@@ -10,8 +10,8 @@ The formal entry point is:
 ```bash
 cd ppo
 nohup .venv/bin/python -m prnt.Six_Tranformer_Rep.curriculum \
-  --run-dir runs/Six_Tranformer_Rep-v9-20261211 \
-  > runs/Six_Tranformer_Rep-v9-20261211.log 2>&1 &
+  --run-dir runs/Six_Tranformer_Rep-v9-dynamic-20261211 \
+  > runs/Six_Tranformer_Rep-v9-dynamic-20261211.log 2>&1 &
 ```
 
 The curriculum refuses incompatible or pre-audit checkpoints through model/schema metadata.
@@ -25,8 +25,8 @@ The curriculum refuses incompatible or pre-audit checkpoints through model/schem
 - Observation schema version 8.
 - 1315 global values: 387 core context, 128 x 7 public deck records, 32 ordered Tag records.
 - Fixed 115-slot capacity with 46 dynamic features each.
-- Every forward uses the fixed `1 Global + 115 entity = 116` sequence. Padding masks inactive
-  keys, so rollout and PPO optimization use one stable Shape.
+- Active entities are compacted into `16/32/48/64/80/96/116` buckets before the transformer and
+  scattered back to fixed action slots afterward.
 - 637 x 16 exact play previews.
 - Action space 1470, including 33 lossless Voucher candidates.
 
@@ -58,21 +58,21 @@ The curriculum refuses incompatible or pre-audit checkpoints through model/schem
 | Value coefficient | 1.0 |
 | EMA decay | 0.995 |
 
-Every stage uses a fixed `2e-3 / 1e-3` learning rate (Muon / Adam). Entropy is
-`0.003 / 0.004` on White and Red, then anneals.
+Learning rates follow PRNT's decaying schedule. Entropy is `0.003 / 0.004` on White and Red, then
+anneals.
 
 ## Curriculum
 
 | Stage | Stake mixture | Train until | Muon / Adam LR |
 | --- | --- | ---: | ---: |
-| White | 100% White | 10M | `2e-3 / 1e-3` |
-| Red | 90% Red + 10% White | 20M | `2e-3 / 1e-3` |
-| Green | 90% Green + 10% White/Red | 30M | `2e-3 / 1e-3` |
-| Black | 90% Black + 10% White-Green | 40M | `2e-3 / 1e-3` |
-| Blue | 90% Blue + 10% White-Black | 50M | `2e-3 / 1e-3` |
-| Purple | 90% Purple + 10% White-Blue | 60M | `2e-3 / 1e-3` |
-| Orange | 90% Orange + 10% White-Purple | 70M | `2e-3 / 1e-3` |
-| Gold | 90% Gold + 10% uniform White-Orange | 300M | `2e-3 / 1e-3` |
+| White | 100% White | 10M | `1e-3 / 5e-4` |
+| Red | 90% Red + 10% White | 20M | `5e-4 / 2.5e-4` |
+| Green | 90% Green + 10% White/Red | 30M | `3e-4 / 1.5e-4` |
+| Black | 90% Black + 10% White-Green | 40M | `2.5e-4 / 1.25e-4` |
+| Blue | 90% Blue + 10% White-Black | 50M | `2.5e-4 / 1.25e-4` |
+| Purple | 90% Purple + 10% White-Blue | 60M | `1.25e-4 / 6.25e-5` |
+| Orange | 90% Orange + 10% White-Purple | 70M | `1.25e-4 / 6.25e-5` |
+| Gold | 90% Gold + 10% uniform White-Orange | 300M | `1.25e-4 / 6.25e-5` |
 
 All stages sample all 15 standard decks. Each stage resumes only from the immediately preceding
 stage's `latest.pt`.
@@ -94,7 +94,7 @@ the aggregate of those 15 evaluations.
 
 - White-Orange: evaluate every 50 updates (2M decisions), 32 seeds per deck.
 - Gold: evaluate every 250 updates (10M decisions), 32 seeds per deck.
-- Gold does not use plateau LR decay; the base learning rate remains fixed.
+- Gold does not use plateau LR decay; it keeps the scheduled `1.25e-4 / 6.25e-5`.
 - Saved-state late-Ante replay is disabled for every production stage, including Gold.
 - `latest.pt`, periodic evaluation checkpoints, `metrics.jsonl`, diagnostics, stage manifests,
   optimizer states, EMA state, and the complete curriculum configuration are retained.

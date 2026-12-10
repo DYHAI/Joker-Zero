@@ -47,6 +47,7 @@ from prnt.model import NUM_KINDS, ModelConfig
 from prnt.ppo import ModelEMA, build_muon_adamw_optimizers
 from prnt.replay import CpuModelCache
 from prnt.Six_Tranformer_Rep.curriculum import (
+    PRNT_LR_SCHEDULE,
     STAGE_BUDGET,
     TOTAL_BUDGET,
     curriculum_schedule,
@@ -166,12 +167,10 @@ def test_semantic_model_forward_backward_condition_and_metadata() -> None:
     assert metadata["observation_schema"]["action_dim"] == ACTION_DIM == 1470
     assert metadata["implementation_revision"] == 4
     assert metadata["observation_schema"]["version"] == 8
-    assert metadata["observation_schema"]["token_packing"]["enabled"] is False
-    assert metadata["observation_schema"]["token_packing"]["length_buckets"] == [116]
-    assert "fixed global + entity sequence" in metadata["observation_schema"]["token_packing"][
-        "strategy"
-    ]
-    assert model.dynamic_tokens is False
+    assert metadata["observation_schema"]["token_packing"]["enabled"] is True
+    assert metadata["observation_schema"]["token_packing"]["length_buckets"][-1] == 116
+    assert "active tokens first" in metadata["observation_schema"]["token_packing"]["strategy"]
+    assert model.dynamic_tokens is True
     assert metadata["joker_relative_bias"]["offsets"] == 2 * MAX_JOKER_TOKENS - 1
     assert metadata["observation_schema"]["global_core_features"] == GLOBAL_CORE_FEATURES
     assert len(GLOBAL_CONTEXT_FEATURE_NAMES) == GLOBAL_CORE_FEATURES - 272
@@ -570,14 +569,14 @@ def test_curriculum_budget_and_checkpoint_loader(tmp_path: Path) -> None:
         assert cfg.eval_all_decks
         assert cfg.boss_practice_prob == 0.0
         assert cfg.lr_plateau_patience == 0
-        assert cfg.lr_muon == 2.0e-3
-        assert cfg.lr_adam == 1.0e-3
+        expected_lr = PRNT_LR_SCHEDULE[stage - 1]
+        assert (cfg.lr_muon, cfg.lr_adam) == expected_lr
         assert cfg.stakes == stake_mixed_stakes(stage)
         if stage > 1:
             assert cfg.stakes.count(stage) * 10 == len(cfg.stakes) * 9
             assert all(cfg.stakes.count(easier) == 1 for easier in range(1, stage))
-    assert stage_config(1, tmp_path, seed=42).lr_muon == 2.0e-3
-    assert stage_config(1, tmp_path, seed=42).lr_adam == 1.0e-3
+    assert stage_config(1, tmp_path, seed=42).lr_muon == 1.0e-3
+    assert stage_config(1, tmp_path, seed=42).lr_adam == 5.0e-4
     stage_one = stage_config(1, tmp_path, seed=42)
     assert stage_one.microbatch_size == 896
     assert stage_one.save_every == 50

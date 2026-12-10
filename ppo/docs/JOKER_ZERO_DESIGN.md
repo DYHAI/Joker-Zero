@@ -50,8 +50,8 @@ The appended context includes:
 
 Joker-Zero uses a 115-slot capacity rather than 54 and 46 dynamic card features rather than 32.
 The capacity covers 48 hand cards plus the complete worst case of one shop Voucher and 32 held
-Voucher Tags. Production training always executes the fixed `1 Global + 115 entity` sequence.
-Inactive slots are masked and never silently truncated.
+Voucher Tags. Active slots are compacted into fixed execution buckets before the transformer
+trunk and scattered back to their original slots before action heads.
 
 Important dynamic card fields that are explicit in Joker-Zero include:
 
@@ -115,8 +115,8 @@ The formal curriculum trains one model from scratch for all 15 decks:
 | Gold | 90% Gold + 10% easier stakes | 300M |
 
 Every stage samples all 15 decks, and each stage resumes from the immediately preceding stage's
-`latest.pt`. Learning rate remains fixed through Gold, and saved-state late-Ante replay remains
-disabled.
+`latest.pt`. Learning rates follow PRNT's decaying schedule, and saved-state late-Ante replay
+remains disabled.
 
 ## 6. Reliability and reproducibility work
 
@@ -128,7 +128,7 @@ Joker-Zero adds or hardens:
 - a shared Rust source of truth for action and token offsets;
 - live/replay evaluators using the same strict checkpoint loader as training;
 - 33 Voucher slots/actions, 48 hand slots, and a 1,470-action space;
-- one fixed `116`-position CUDA/compile Shape shared by rollout and PPO update;
+- active-token bucket shapes `16/32/48/64/80/96/116` with fixed-slot scatter;
 - full public deck and Tag-set preservation;
 - hidden deck/RNG resampling tests that require byte-identical observations;
 - three consecutive full regression runs before formal training.
@@ -137,8 +137,8 @@ Joker-Zero adds or hardens:
 
 Production-shape tuning selected:
 
-- microbatch 896 is used for the fixed 116-token sequence;
-- fixed Muon/Adam LR `2e-3 / 1e-3` through every stage;
+- microbatch 896 is used for the 116-token worst case;
+- PRNT Muon/Adam schedule `1e-3/5e-4` through `1.25e-4/6.25e-5`;
 - tactical/macro entropy `0.003 / 0.004`;
 - target KL `0.025`;
 - PPO 2 epochs, minibatch 8,192;
