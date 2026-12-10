@@ -3,6 +3,10 @@
 Joker-Zero does not include Balatro, its artwork, localization, or other game assets.
 Balatro is developed and published by its respective rights holders.
 
+Joker-Zero is inspired by PRNT and borrows selected Entity Transformer, PPO, curriculum, and
+engineering ideas from it. Joker-Zero is not an official PRNT release and is not affiliated with
+the PRNT maintainers.
+
 The active PPO implementation builds on:
 
 - PRNT: https://github.com/njiedev/PRNT

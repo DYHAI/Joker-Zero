@@ -3,6 +3,11 @@
 This is the audited fixed-representation six-layer PPO branch. It starts from a fresh model and
 cannot load any pre-audit `llm6_arch`, `llm6_semantic_arch`, or legacy checkpoint.
 
+The branch is inspired by [PRNT](https://github.com/njiedev/PRNT) and borrows selected Entity
+Transformer and two-timescale PPO ideas from that MIT-licensed project. The representation audit,
+semantic encoder, curriculum, capacity fixes, tuning, and current training run are independently
+developed here; this is not an official PRNT reproduction.
+
 ## Formal entry point
 
 Start and resume the 300M-step curriculum only through this module:

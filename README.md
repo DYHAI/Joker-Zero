@@ -7,6 +7,17 @@ evaluation tools, tests, and deployment tooling needed to reproduce the training
 The current model trains all 15 standard decks across all eight stakes for a total of 300M
 environment decisions.
 
+## Inspiration and attribution
+
+Joker-Zero is inspired by and builds on ideas from
+[PRNT](https://github.com/njiedev/PRNT). We borrow parts of its Entity Transformer and
+two-timescale PPO training approach, and reuse MIT-licensed engineering components. The
+observation contract, semantic representation, action capacities, curriculum configuration,
+audits, tuning, and current training run are independently developed for Joker-Zero.
+
+Joker-Zero is not an official PRNT release, is not affiliated with the PRNT maintainers, and
+does not claim to reproduce PRNT's published benchmark results.
+
 ## Model
 
 - Six distinct Entity Transformer blocks: one prelude, four recurrent core blocks executed
