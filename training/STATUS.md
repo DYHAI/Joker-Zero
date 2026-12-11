@@ -1,8 +1,8 @@
 # Training status
 
 - Run: `Six_Tranformer_Rep-v11-shared-20261211`
-- Started: paused before Flash first-pass training
-- State: Joker-Zero run archived; Joker-Zero-Flash is the active branch
+- Started: 2026-12-11 12:05 Asia/Shanghai
+- State: Joker-Zero run archived; Joker-Zero-Flash is the active training branch
 - Scope: all 15 standard decks, all 8 stakes, 300,000,000 decisions
 - Backbone: 6 physical Loop Transformer blocks, 10 effective block passes, 7,921,368 params
 - Observation schema: v11
@@ -23,7 +23,7 @@
 - Saved-state/Boss Practice: disabled
 - Curriculum: seven 20M stages through Orange (140M), then 160M Gold (300M total)
 - Runtime: NVIDIA RTX 5060 Ti 16 GB
-- Last recorded snapshot: Joker-Zero archived after 320,000 decisions
+- Last recorded snapshot: Joker-Zero-Flash reached 200,000 decisions (White update 5)
 - Flash status: [`Joker-Zero-Flash/STATUS.md`](Joker-Zero-Flash/STATUS.md)
 - Previous run: preserved at
   `runs/Six_Tranformer_Rep-v11-20m-warmup20-missing-deck-eval-20261211`

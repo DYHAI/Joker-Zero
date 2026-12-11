@@ -162,15 +162,15 @@ cd Joker-Zero/ppo
 uv sync
 uv run pytest
 
-uv run python -m prnt.Six_Tranformer_Rep.curriculum \
-  --run-dir runs/Six_Tranformer_Rep-v11-shared-20261211
+uv run python -m prnt.Joker_Zero_Flash.curriculum \
+  --run-dir runs/Joker-Zero-Flash-v1-20261211
 ```
 
 Evaluate:
 
 ```bash
 uv run python scripts/eval_matrix.py \
-  runs/Six_Tranformer_Rep-v11-shared-20261211/latest.pt --no-ema \
+  runs/Joker-Zero-Flash-v1-20261211/latest.pt --no-ema \
   --split final --stake-seeds 0 --deck-seeds 100 --gold-deck-seeds 200
 ```
 
@@ -178,7 +178,7 @@ Watch training:
 
 ```bash
 uv run python scripts/training_dashboard/server.py \
-  --run-dir runs/Six_Tranformer_Rep-v11-shared-20261211 --port 8772
+  --run-dir runs/Joker-Zero-Flash-v1-20261211 --port 8772
 ```
 
 ## Credits and license
@@ -286,8 +286,8 @@ cd Joker-Zero/ppo
 uv sync
 uv run pytest
 
-uv run python -m prnt.Six_Tranformer_Rep.curriculum \
-  --run-dir runs/Six_Tranformer_Rep-v11-shared-20261211
+uv run python -m prnt.Joker_Zero_Flash.curriculum \
+  --run-dir runs/Joker-Zero-Flash-v1-20261211
 ```
 
 训练过程会保存：

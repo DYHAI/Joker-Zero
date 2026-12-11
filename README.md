@@ -196,9 +196,12 @@ the warmup counter; crossing a stage boundary resets it.
    twenty-step linear ramp to its scheduled rate; same-stage resumes preserve warmup progress. Gold uses a reset
    sampler of 90% Gold and 10% uniformly replayed earlier stakes.
 
-The currently active formal run is `Six_Tranformer_Rep-v11-shared-20261211`. Its exact generated
-configuration is committed in [`training/curriculum_config.json`](training/curriculum_config.json),
-and launch/progress notes are in [`training/STATUS.md`](training/STATUS.md).
+The currently active formal run is `Joker-Zero-Flash-v1-20261211`. Its exact generated
+configuration is committed in
+[`training/Joker-Zero-Flash/curriculum_config.json`](training/Joker-Zero-Flash/curriculum_config.json),
+and launch/progress notes are in
+[`training/Joker-Zero-Flash/STATUS.md`](training/Joker-Zero-Flash/STATUS.md). The original
+Joker-Zero configuration and code remain unchanged and independently resumable.
 
 ## Reproduce
 
@@ -215,10 +218,10 @@ uv run pytest -q
 Start the 300M-step curriculum:
 
 ```bash
-./training/run.sh
+./training/Joker-Zero-Flash/run.sh
 ```
 
-The script creates `training/runs/Six_Tranformer_Rep-v11-shared-20261211`. Checkpoints, run logs,
+The script creates `training/runs/Joker-Zero-Flash-v1-20261211`. Checkpoints, run logs,
 and
 evaluation output are intentionally excluded from Git and should be published separately.
 Stage checkpoints are published in
@@ -413,9 +416,10 @@ v11 共享实体池与动态 microbatch 研究见
    每次切换先执行 1 个零学习率 update，再用 20 个增量线性升至该阶段目标学习率；同阶段续训
    保留 warmup 进度。Gold reset 采样为 90% Gold + 10% 均匀重放的早期 Stake。
 
-当前正式运行名为 `Six_Tranformer_Rep-v11-shared-20261211`。完整生成配置已提交到
-[`training/curriculum_config.json`](training/curriculum_config.json)，启动和进度记录见
-[`training/STATUS.md`](training/STATUS.md)。
+当前正式运行名为 `Joker-Zero-Flash-v1-20261211`。完整生成配置已提交到
+[`training/Joker-Zero-Flash/curriculum_config.json`](training/Joker-Zero-Flash/curriculum_config.json)，
+启动和进度记录见 [`training/Joker-Zero-Flash/STATUS.md`](training/Joker-Zero-Flash/STATUS.md)。
+原 Joker-Zero 的代码和配置保持不变，仍可独立恢复。
 
 ## 复现
 
@@ -432,10 +436,10 @@ uv run pytest -q
 启动 3 亿步课程：
 
 ```bash
-./training/run.sh
+./training/Joker-Zero-Flash/run.sh
 ```
 
-脚本会创建 `training/runs/Six_Tranformer_Rep-v11-shared-20261211`。checkpoint、运行日志和评估输出
+脚本会创建 `training/runs/Joker-Zero-Flash-v1-20261211`。checkpoint、运行日志和评估输出
 不进入 Git，应单独发布。
 
 ## 评估

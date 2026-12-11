@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Live browser dashboard for a Six_Tranformer_Rep curriculum run."""
+"""Live browser dashboard for Joker-Zero curriculum runs."""
 
 from __future__ import annotations
 
@@ -208,6 +208,12 @@ class TrainingReader:
         if not isinstance(model_config, dict):
             model_config = {}
         n_layers = finite_float(model_config.get("n_layers"))
+        model_class = str(model_experiment.get("model_class") or "")
+        model_name = (
+            "Joker-Zero-Flash"
+            if model_class == "JokerZeroFlashNet"
+            else "Joker-Zero"
+        )
 
         history = []
         for candidate in ordered_stages:
@@ -302,7 +308,7 @@ class TrainingReader:
             "model": {
                 "parameters": self._parameter_count(),
                 "layers": int(n_layers) if n_layers is not None else None,
-                "name": "Six_Tranformer_Rep",
+                "name": model_name,
             },
             "stage_spans": stage_spans,
             "history": history,
@@ -400,7 +406,14 @@ class ResourceSampler:
                 continue
             if not argv or "python" not in Path(argv[0]).name:
                 continue
-            if any(needle in arg for arg in argv) and "prnt.Six_Tranformer_Rep.curriculum" in argv:
+            curriculum_runner = any(
+                arg in {
+                    "prnt.Six_Tranformer_Rep.curriculum",
+                    "prnt.Joker_Zero_Flash.curriculum",
+                }
+                for arg in argv
+            )
+            if any(needle in arg for arg in argv) and curriculum_runner:
                 self._trainer_pid = int(entry.name)
                 return self._trainer_pid
         return None
