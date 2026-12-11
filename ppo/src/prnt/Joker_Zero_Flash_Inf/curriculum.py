@@ -1,4 +1,4 @@
-"""Two-stage White-stake endless curriculum for Joker-Zero-Flash-Inf.
+"""Four-stage White-stake endless curriculum for Joker-Zero-Flash-Inf.
 
 The network, observation contract, action head, dynamic-token batching, and 15-deck mixture are
 unchanged from Joker-Zero-Flash. This variant changes only the training distribution, horizon,
@@ -179,7 +179,6 @@ def curriculum_schedule(
         "reward": {
             "mode": "endless",
             "blind_clear": "0.08 * sqrt(ante), multiplied by 1.5 on Boss Blinds",
-            "ante8_boss_landmark": 2.0,
             "terminal_failure": -0.10,
             "free_move_friction": -0.001,
         },

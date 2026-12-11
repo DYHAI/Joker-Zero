@@ -93,7 +93,6 @@ playing after Ante 8 until Game Over or its decision limit.
 ```text
 normal blind clear = 0.08 * sqrt(Ante)
 Boss blind clear   = 1.5 * normal clear reward
-Ante-8 Boss        = one-time additional +2.0
 terminal failure   = -0.10
 free ordering move = -0.001
 ```
@@ -350,7 +349,6 @@ Joker-Zero-Flash-Inf 在 Flash 的完整表征和策略基础上，继续训练 
 ```text
 普通 Blind 通关 = 0.08 × sqrt(当前 Ante)
 Boss Blind 通关 = 普通奖励 × 1.5
-Ante 8 Boss    = 额外一次性 +2.0
 失败终局        = -0.10
 空闲排序动作    = -0.001
 ```

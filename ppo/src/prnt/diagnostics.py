@@ -156,6 +156,13 @@ def _safe_divide(numerator: float, denominator: float) -> float:
     return float(numerator / denominator) if denominator else 0.0
 
 
+def _episode_failed(record: dict[str, Any]) -> bool:
+    """Return terminal failure, distinguishing endless GameOver from Ante-8 success."""
+    if "game_over" in record:
+        return bool(record["game_over"])
+    return not bool(record["won"])
+
+
 def _episode_group(
     records: Sequence[dict[str, Any]],
     key: str,
@@ -199,7 +206,7 @@ def _episode_group(
 def _failure_group(records: Sequence[dict[str, Any]]) -> dict[str, dict[str, float]]:
     grouped: dict[str, list[dict[str, Any]]] = defaultdict(list)
     for record in records:
-        if not bool(record["won"]):
+        if _episode_failed(record):
             grouped[str(record["failure_reason"])].append(record)
     total_losses = sum(len(rows) for rows in grouped.values())
     result: dict[str, dict[str, float]] = {}
@@ -271,7 +278,7 @@ def episode_metrics(records: Sequence[dict[str, Any]]) -> tuple[dict[str, float]
         "episode_raw_milestone_return_std": float(np.std(raw_returns)),
         "episode_tactical_reward_sum_mean": float(np.mean(tactical_returns)),
         "episode_macro_reward_sum_mean": float(np.mean(macro_returns)),
-        "failure_rate": float(np.mean([not bool(row["won"]) for row in records])),
+        "failure_rate": float(np.mean([_episode_failed(row) for row in records])),
     }
     nested = {
         "count": len(records),

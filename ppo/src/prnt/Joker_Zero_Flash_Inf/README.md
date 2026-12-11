@@ -28,13 +28,13 @@ For a blind cleared at Ante `a`:
 ```text
 r_clear = 0.08 * sqrt(a)
 r_boss_bonus = 0.5 * r_clear
-r_ante8_landmark = 2.0 once, on the Ante-8 Boss clear
 ```
 
 Free ordering moves pay `-0.001`; terminal failure pays `-0.10`. The terminal penalty is constant
 so a deeper run always retains its larger accumulated progress return. The square-root curve makes
 Ante 12 worth more than Ante 8, Ante 20 more than Ante 12, and so on, while remaining inside the
-critic's 32-point range.
+critic's 32-point range. Ante 8 has no separate landmark bonus; its Boss receives only the normal
+depth-scaled Boss multiplier.
 
 ## Four-stage, 200M-decision continuation schedule
 
@@ -50,6 +50,10 @@ endless, over all 15 decks, and reports mean/max Ante plus cleared blinds. A res
 written every 250 PPO updates (`10M` decisions), in addition to each stage-final checkpoint.
 The live dashboard also records the highest public Blind score observed during training and plots
 the running record against global training steps.
+
+In endless mode, `best.pt` is selected by mean final Ante first and Ante-8 win rate only as a
+tie-breaker. This keeps checkpoint selection aligned with the actual objective of reaching deeper
+Antes rather than merely maximizing the Ante-8 completion rate.
 
 ## Train from Flash
 

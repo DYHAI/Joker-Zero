@@ -27,7 +27,6 @@
   "reward": {
     "mode": "endless",
     "blind_clear": "0.08 * sqrt(ante), multiplied by 1.5 on Boss Blinds",
-    "ante8_boss_landmark": 2.0,
     "terminal_failure": -0.1,
     "free_move_friction": -0.001
   },

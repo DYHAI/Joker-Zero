@@ -125,12 +125,11 @@ fn resolved_run_won(game: &Game) -> bool {
 /// Reward for clearing one blind at `ante`.
 ///
 /// `sqrt(ante)` makes every later blind worth more while keeping the return in a practical critic
-/// range. Bosses pay 50% more, and clearing the configured win Ante has a one-time landmark bonus.
-fn endless_blind_reward(ante: f64, boss: bool, win_ante: f64) -> f32 {
+/// range. Bosses pay 50% more; Ante 8 receives no separate landmark bonus.
+fn endless_blind_reward(ante: f64, boss: bool) -> f32 {
     let depth = ante.max(1.0).sqrt() as f32;
     let boss_multiplier = if boss { 1.5 } else { 1.0 };
-    let landmark = if boss && ante == win_ante { 2.0 } else { 0.0 };
-    0.08 * depth * boss_multiplier + landmark
+    0.08 * depth * boss_multiplier
 }
 
 pub struct SingleEnv {
@@ -1010,7 +1009,7 @@ impl SingleEnv {
                     reward -= 0.001;
                 }
                 if blind_cleared {
-                    reward += endless_blind_reward(ante_before, was_boss, self.game.gs.win_ante);
+                    reward += endless_blind_reward(ante_before, was_boss);
                 }
                 // Endless runs ultimately end in GameOver, including after the Ante-8 win. Pay
                 // the same terminal failure cost either way; persistent `won` only identifies
@@ -1072,20 +1071,17 @@ mod tests {
 
     #[test]
     fn endless_rewards_increase_with_ante_depth() {
-        let early = endless_blind_reward(1.0, false, 8.0);
-        let late = endless_blind_reward(9.0, false, 8.0);
-        let deep = endless_blind_reward(25.0, false, 8.0);
+        let early = endless_blind_reward(1.0, false);
+        let late = endless_blind_reward(9.0, false);
+        let deep = endless_blind_reward(25.0, false);
         assert!(early < late && late < deep);
     }
 
     #[test]
-    fn endless_boss_and_ante_eight_landmark_are_positive() {
-        let small = endless_blind_reward(8.0, false, 8.0);
-        let boss = endless_blind_reward(8.0, true, 8.0);
-        assert!((boss - small - (0.5 * small + 2.0)).abs() < 1.0e-6);
-        assert!((boss - (1.5 * 0.08 * 8.0_f32.sqrt() + 2.0)).abs() < 1.0e-6);
-        assert!(
-            (endless_blind_reward(9.0, true, 8.0) - 1.5 * 0.08 * 9.0_f32.sqrt()).abs() < 1.0e-6
-        );
+    fn endless_boss_has_no_ante_eight_landmark() {
+        let small = endless_blind_reward(8.0, false);
+        let boss = endless_blind_reward(8.0, true);
+        assert!((boss - 1.5 * small).abs() < 1.0e-6);
+        assert!((boss - 1.5 * 0.08 * 8.0_f32.sqrt()).abs() < 1.0e-6);
     }
 }

@@ -39,10 +39,10 @@ range, only the tactical/macro critic output heads and value-bin buffers are rei
 | 32 | 0.4525 | 0.6788 |
 | 50 | 0.5657 | 0.8485 |
 
-Normal clear: `0.08 * sqrt(Ante)`. Boss clear: `0.12 * sqrt(Ante)`. Clearing the Ante-8 Boss adds
-one `+2.0` landmark exactly once. Endless Game Over adds `-0.10`; free ordering moves pay `-0.001`.
-The old Flash win reward is not used in endless mode because the engine's persistent `won` flag
-would otherwise pay indefinitely after Ante 8.
+Normal clear: `0.08 * sqrt(Ante)`. Boss clear: `0.12 * sqrt(Ante)`. Ante 8 has no separate landmark
+bonus. Endless Game Over adds `-0.10`; free ordering moves pay `-0.001`. The old Flash win reward is
+not used in endless mode because the engine's persistent `won` flag would otherwise pay
+indefinitely after Ante 8.
 
 ## Schedule
 
@@ -60,6 +60,10 @@ Endless DEV-500 evaluation covers all 15 decks. Stage checkpoints are written ev
 The live dashboard records the highest public Blind score observed in the training trajectory and
 plots the running record against cumulative global steps, alongside Ante, win rate, rounds, and
 dynamic Token-bucket telemetry.
+
+Endless `best.pt` selection prioritizes mean final Ante and uses Ante-8 win rate only as a
+tie-breaker. Post-Ante-8 GameOvers are recorded as terminal failures even though the persistent
+Ante-8 `won` flag remains true.
 
 ## Run
 

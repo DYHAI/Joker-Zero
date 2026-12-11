@@ -3,6 +3,7 @@
 from __future__ import annotations
 
 from dataclasses import asdict, replace
+from functools import partial
 from pathlib import Path
 
 import numpy as np
@@ -10,6 +11,7 @@ import pytest
 import torch
 
 from prnt.checkpoint_compat import create_policy_from_checkpoint
+from prnt.diagnostics import episode_metrics
 from prnt.env import (
     ACT_CASH_OUT,
     ACT_SELECT_BLIND,
@@ -17,6 +19,7 @@ from prnt.env import (
     NUM_SUBSETS,
     FastBalatroVecEnv,
 )
+from prnt.evaluate import FastEvalResult
 from prnt.Joker_Zero_Flash.model import JokerZeroFlashNet
 from prnt.Joker_Zero_Flash_Inf.curriculum import (
     STAGE_BUDGETS,
@@ -30,8 +33,9 @@ from prnt.Joker_Zero_Flash_Inf.model import (
     JokerZeroFlashInfNet,
 )
 from prnt.model import ModelConfig
-from prnt.seeds import SPLIT_MAP
+from prnt.seeds import SPLIT_MAP, wilson_ci
 from prnt.train import (
+    _evaluation_improved,
     _load_warm_start_state,
     _validate_warm_start_metadata,
     validate_train_config,
@@ -81,6 +85,7 @@ def test_inf_schedule_is_white_only_and_endless(tmp_path: Path) -> None:
     assert schedule["stake"] == "white"
     assert schedule["endless_after_ante8"] is True
     assert schedule["total_budget"] == TOTAL_BUDGET == 200_000_000
+    assert "ante8_boss_landmark" not in schedule["reward"]
     assert [stage["total_steps"] for stage in schedule["stages"]] == [
         20_000_000,
         60_000_000,
@@ -140,6 +145,99 @@ def test_inf_checkpoint_is_supported_by_strict_evaluation_loader() -> None:
     loaded = create_policy_from_checkpoint(checkpoint, cfg)
     assert isinstance(loaded, JokerZeroFlashInfNet)
     loaded.load_state_dict(checkpoint["model"], strict=True)
+
+
+def test_endless_checkpoint_selection_prioritizes_mean_ante() -> None:
+    assert _evaluation_improved(
+        eval_win_rate=0.40,
+        eval_mean_ante=10.5,
+        best_win_rate=0.60,
+        best_mean_ante=9.0,
+        endless=True,
+    )
+    assert not _evaluation_improved(
+        eval_win_rate=0.80,
+        eval_mean_ante=9.0,
+        best_win_rate=0.40,
+        best_mean_ante=10.5,
+        endless=True,
+    )
+
+
+def test_endless_ante8_winner_can_still_be_diagnosed_as_later_failure() -> None:
+    flat, nested = episode_metrics(
+        [
+            {
+                "won": True,
+                "game_over": True,
+                "ante": 11.0,
+                "rounds": 31.0,
+                "raw_return": 8.0,
+                "tactical_return": 6.0,
+                "macro_return": 2.0,
+                "deck": 0,
+                "stake": 1,
+                "ante_bucket": 3,
+                "phase": 1,
+                "boss": 1,
+                "failure_reason": "boss_at_ante_11",
+            }
+        ]
+    )
+    assert flat["failure_rate"] == 1.0
+    assert nested["failure"]["boss_at_ante_11"]["count"] == 1.0
+
+
+def test_inf_train_forwards_endless_mode_to_formal_evaluation(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    import prnt.train as train_module
+
+    seen: dict[str, object] = {}
+
+    def fake_evaluate(_model: object, **kwargs: object) -> FastEvalResult:
+        seen.update(kwargs)
+        return FastEvalResult(
+            split="DEV-500",
+            n_seeds=1,
+            win_ci=wilson_ci(0, 1),
+            mean_ante=1.0,
+            max_ante=1,
+            mean_rounds=0.0,
+            outcomes=(False,),
+        )
+
+    monkeypatch.setattr(torch.cuda, "is_available", lambda: False)
+    monkeypatch.setattr(train_module, "evaluate_model", fake_evaluate)
+    cfg = replace(
+        stage_config(1, tmp_path / "eval-forward", seed=11),
+        num_envs=2,
+        num_threads=1,
+        rollout_steps=4,
+        total_steps=8,
+        minibatch_size=8,
+        microbatch_size=8,
+        microbatch_sizes_by_token_bucket=(),
+        ppo_epochs=1,
+        d_model=32,
+        n_heads=2,
+        d_ff=64,
+        d_subset=16,
+        max_steps_per_ep=32,
+        lr_warmup_updates=1,
+        eval_every=1,
+        eval_seeds=1,
+        eval_batch_envs=1,
+        eval_all_decks=False,
+        eval_max_steps=77,
+        save_every=0,
+        save_eval_checkpoints=False,
+        compile=False,
+    )
+    train_module.train(cfg, partial(JokerZeroFlashInfNet, dynamic_tokens=True))
+    assert seen["endless"] is True
+    assert seen["max_steps"] == 77
 
 
 def test_endless_reward_pays_depth_scaled_small_blind_clear() -> None:

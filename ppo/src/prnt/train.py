@@ -477,6 +477,25 @@ def _standardize_masked(x: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
     return out
 
 
+def _evaluation_improved(
+    *,
+    eval_win_rate: float,
+    eval_mean_ante: float,
+    best_win_rate: float,
+    best_mean_ante: float,
+    endless: bool,
+) -> bool:
+    """Select endless checkpoints by depth; retain finite-run checkpoint ordering."""
+    if endless:
+        return eval_mean_ante > best_mean_ante + 1.0e-12 or (
+            abs(eval_mean_ante - best_mean_ante) <= 1.0e-12
+            and eval_win_rate > best_win_rate
+        )
+    return eval_win_rate > best_win_rate or (
+        eval_win_rate == best_win_rate and eval_mean_ante > best_mean_ante
+    )
+
+
 def _token_bucket_microbatches(
     minibatch_indices: torch.Tensor,
     flat_token_buckets: torch.Tensor,
@@ -1021,6 +1040,8 @@ def train(
                         for idx_i in done_indices:
                             i = int(idx_i)
                             won_i = bool(batch.ep_won[i])
+                            game_over_i = bool(batch.terminated[i])
+                            truncated_i = bool(batch.truncated[i])
                             sid_i = int(env_practice_sid[i])
                             if sid_i > 0:
                                 practice_wins.append(float(won_i))
@@ -1045,12 +1066,18 @@ def train(
                                 blind_name = BLIND_NAMES[blind_idx]
                                 phase_idx = int(np.argmax(pre_g[:7]))
                                 is_boss = bool(pre_g[13] > 0.5)
+                                failed_i = game_over_i and (cfg.endless or not won_i)
                                 failure_reason = (
-                                    "" if won_i else f"{blind_name}_at_ante_{ante_i}"
+                                    f"{blind_name}_at_ante_{ante_i}"
+                                    if failed_i
+                                    else "max_steps"
+                                    if truncated_i
+                                    else ""
                                 )
                                 episode_records.append(
                                     {
                                         "won": won_i,
+                                        "game_over": failed_i,
                                         "ante": float(batch.ep_ante[i]),
                                         "rounds": float(batch.ep_rounds[i]),
                                         "raw_return": float(episode_raw_reward[i]),
@@ -1404,8 +1431,12 @@ def train(
                     "per_deck": eval_per_deck,
                 }
 
-                improved = (eval_wr > best_win_rate) or (
-                    eval_wr == best_win_rate and eval_ante > best_eval_ante
+                improved = _evaluation_improved(
+                    eval_win_rate=eval_wr,
+                    eval_mean_ante=eval_ante,
+                    best_win_rate=best_win_rate,
+                    best_mean_ante=best_eval_ante,
+                    endless=cfg.endless,
                 )
                 if improved:
                     best_win_rate = eval_wr
