@@ -1,10 +1,10 @@
 # Training status
 
-- Run: `Six_Tranformer_Rep-v11-shared-20261211`
+- Run: `Joker-Zero-Flash-v1-20261211`
 - Started: 2026-12-11 12:05 Asia/Shanghai
 - State: Joker-Zero run archived; Joker-Zero-Flash is the active training branch
 - Scope: all 15 standard decks, all 8 stakes, 300,000,000 decisions
-- Backbone: 6 physical Loop Transformer blocks, 10 effective block passes, 7,921,368 params
+- Backbone: 3 physical Transformer blocks, 3 effective passes, no loop, 5,182,104 params
 - Observation schema: v11
 - Model release: v11 shared dynamic pool
 - Entity capacity: one shared 255-slot pool plus one Global Token, 256 sequence maximum
@@ -23,7 +23,9 @@
 - Saved-state/Boss Practice: disabled
 - Curriculum: seven 20M stages through Orange (140M), then 160M Gold (300M total)
 - Runtime: NVIDIA RTX 5060 Ti 16 GB
-- Last recorded snapshot: Joker-Zero-Flash reached 200,000 decisions (White update 5)
+- Last recorded snapshot: 42,280,000 / 300,000,000 decisions, active Green stage (update 1,057)
+- Completed final checkpoints: White 20M; Red 40M
+- Latest Green DEV-500: 21.46% win rate, mean Ante 5.74, mean rounds 16.49
 - Flash status: [`Joker-Zero-Flash/STATUS.md`](Joker-Zero-Flash/STATUS.md)
 - Previous run: preserved at
   `runs/Six_Tranformer_Rep-v11-20m-warmup20-missing-deck-eval-20261211`
