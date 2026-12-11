@@ -1,4 +1,4 @@
-"""From-scratch 300M-step PPO curriculum for Six Transformer Rep."""
+"""From-scratch 300M-step v10 PPO curriculum for Six Transformer Rep."""
 
 from __future__ import annotations
 
@@ -12,6 +12,7 @@ from typing import Any
 
 import torch
 
+from prnt.env import TOKEN_LENGTH_BUCKETS
 from prnt.Six_Tranformer_Rep.model import SixTransformerRepNet
 from prnt.train import ALL_BACK_KEYS, TrainConfig, train
 
@@ -20,6 +21,22 @@ STAGE_BUDGET = 10_000_000
 TOTAL_BUDGET = 300_000_000
 GOLD_BUDGET = TOTAL_BUDGET - 7 * STAGE_BUDGET
 STAGE_NAMES = ("white", "red", "green", "black", "blue", "purple", "orange", "gold")
+MICROBATCH_SIZES_BY_TOKEN_BUCKET = (
+    896,  # 12
+    896,  # 16
+    896,  # 24
+    896,  # 32
+    896,  # 48
+    768,  # 64
+    640,  # 80
+    512,  # 96
+    512,  # 116
+    448,  # 128
+    256,  # 160
+    160,  # 192
+    112,  # 224
+    80,  # 256
+)
 PRNT_LR_SCHEDULE = (
     (1.0e-3, 5.0e-4),
     (5.0e-4, 2.5e-4),
@@ -67,6 +84,10 @@ def validate_schedule() -> None:
             raise ValueError(f"{name} stage must evaluate all decks at its own stake")
         if (cfg.n_layers, cfg.n_heads, cfg.d_ff, cfg.d_subset) != (6, 4, 672, 64):
             raise ValueError(f"{name} stage architecture does not match Six_Tranformer_Rep")
+        if len(cfg.microbatch_sizes_by_token_bucket) != len(TOKEN_LENGTH_BUCKETS):
+            raise ValueError(f"{name} stage must define one microbatch size per token bucket")
+        if cfg.microbatch_sizes_by_token_bucket != MICROBATCH_SIZES_BY_TOKEN_BUCKET:
+            raise ValueError(f"{name} stage has unexpected per-bucket microbatch sizes")
         if cfg.boss_practice_prob != 0.0:
             raise ValueError(f"{name} stage must not enable late-ante replay")
 
@@ -97,8 +118,10 @@ def stage_config(stage: int, run_dir: Path, *, seed: int) -> TrainConfig:
         stakes=stake_mixed_stakes(stage),
         total_steps=target_step,
         minibatch_size=8192,
-        # The 116-token worst-case bucket peaks at 14.10 GiB with 896; 1024 OOMs.
+        # Per-bucket microbatches above are measured on the 16 GiB target GPU; 256-token
+        # tail buckets use much smaller slices while 12-48 token buckets keep 896.
         microbatch_size=896,
+        microbatch_sizes_by_token_bucket=MICROBATCH_SIZES_BY_TOKEN_BUCKET,
         ppo_epochs=2,
         d_model=256,
         n_layers=6,
@@ -191,10 +214,16 @@ def run_curriculum(run_dir: Path) -> None:
     latest_path = run_dir / "latest.pt"
 
     schedule = curriculum_schedule(run_dir)
-    (run_dir / "curriculum_config.json").write_text(
-        json.dumps(schedule, indent=2) + "\n",
-        encoding="utf-8",
-    )
+    schedule_json = json.loads(json.dumps(schedule))
+    config_path = run_dir / "curriculum_config.json"
+    if config_path.is_file():
+        existing = json.loads(config_path.read_text(encoding="utf-8"))
+        if existing != schedule_json:
+            raise ValueError(
+                f"existing curriculum config at {config_path} does not match v10; "
+                "choose a new run directory"
+            )
+    config_path.write_text(json.dumps(schedule_json, indent=2) + "\n", encoding="utf-8")
 
     for stage in range(1, 9):
         target_step = stage * STAGE_BUDGET if stage < 8 else TOTAL_BUDGET
@@ -277,7 +306,7 @@ def main() -> None:
     parser.add_argument(
         "--run-dir",
         type=Path,
-        default=Path("runs/llm6-semantic-conditioned-curriculum"),
+        default=Path("runs/Six_Tranformer_Rep-v10-dynamic-20261211"),
     )
     run_curriculum(parser.parse_args().run_dir)
 

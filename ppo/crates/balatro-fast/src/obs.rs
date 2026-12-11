@@ -779,7 +779,7 @@ pub fn encode_obs(
     }
 
     // ---- Encode fixed-slice Entity Tokens ----
-    // 1) Hand cards [0..24] — ORDERED zone (slot_pos = 0..23).
+    // 1) Hand cards — unordered set encoded with explicit slot positions.
     for (i, card) in gs.areas.hand().iter().take(MAX_HAND_TOKENS).enumerate() {
         let t = TOK_HAND_START + i;
         let sel = target_view.active && ((target_view.selected_mask & (1u32 << i)) != 0);
@@ -800,7 +800,7 @@ pub fn encode_obs(
         );
     }
 
-    // 2) Jokers [TOK_JOKER_START..TOK_JOKER_START+MAX_JOKER_TOKENS] — ORDERED zone.
+    // 2) Jokers — ordered zone.
     for (i, card) in gs.areas.jokers().iter().take(MAX_JOKER_TOKENS).enumerate() {
         let t = TOK_JOKER_START + i;
         encode_card_token(
@@ -820,7 +820,7 @@ pub fn encode_obs(
         );
     }
 
-    // 3) Consumables [28..34] — UNORDERED zone (slot_pos = -1).
+    // 3) Consumables — unordered zone (slot_pos = -1).
     for (i, card) in gs
         .areas
         .consumables()
@@ -846,7 +846,7 @@ pub fn encode_obs(
         );
     }
 
-    // 4) Shop cards [34..40] — UNORDERED zone.
+    // 4) Shop cards — unordered zone.
     for (i, card) in gs
         .areas
         .shop_jokers()
@@ -872,7 +872,7 @@ pub fn encode_obs(
         );
     }
 
-    // 5) Shop vouchers [40..44] — UNORDERED zone.
+    // 5) Shop vouchers — unordered zone.
     for (i, card) in gs
         .areas
         .shop_vouchers()
@@ -898,7 +898,7 @@ pub fn encode_obs(
         );
     }
 
-    // 6) Shop boosters [44..48] — UNORDERED zone.
+    // 6) Shop boosters — unordered zone.
     for (i, card) in gs
         .areas
         .shop_booster()
@@ -924,7 +924,7 @@ pub fn encode_obs(
         );
     }
 
-    // 7) Pack cards [60..66] — UNORDERED zone.
+    // 7) Pack cards — unordered zone.
     for (i, card) in gs
         .areas
         .pack_cards()

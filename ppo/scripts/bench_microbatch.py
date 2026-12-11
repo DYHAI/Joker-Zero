@@ -23,6 +23,11 @@ def main() -> None:
     parser.add_argument("--full-tokens", action="store_true")
     parser.add_argument("--fixed-tokens", action="store_true")
     parser.add_argument("--token-bucket", type=int)
+    parser.add_argument(
+        "--token-count",
+        type=int,
+        help="Number of active entity tokens; defaults to MAX_HAND_TOKENS or MAX_TOKENS",
+    )
     args = parser.parse_args()
 
     device = torch.device("cuda")
@@ -59,7 +64,15 @@ def main() -> None:
     mb = args.microbatch
     buffer = RolloutBuffer(1, mb, pin_memory=True)
     buffer.global_feats[0, :, 0] = 1.0
-    token_count = MAX_TOKENS if args.full_tokens else MAX_HAND_TOKENS
+    token_count = (
+        args.token_count
+        if args.token_count is not None
+        else MAX_TOKENS
+        if args.full_tokens
+        else MAX_HAND_TOKENS
+    )
+    if not 1 <= token_count <= MAX_TOKENS:
+        raise ValueError(f"token-count must be in 1..{MAX_TOKENS}")
     buffer.tok_valid[0, :, :token_count] = True
     buffer.tok_kind[0, :, :token_count] = 1
     buffer.tok_center[0, :, :token_count] = 1

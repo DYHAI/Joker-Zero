@@ -15,8 +15,6 @@ from prnt.env import (
     ACT_CANCEL_TARGET,
     ACT_CASH_OUT,
     ACT_CONFIRM_TARGET,
-    ACT_OPEN_BOOSTER_START,
-    ACT_PICK_PACK_START,
     ACT_SELECT_BLIND,
     ACT_SWAP_HAND_RIGHT_START,
     ACT_TARGET_CARD_START,
@@ -34,8 +32,11 @@ from prnt.env import (
     NUM_DECK_TOKENS,
     NUM_HELD_TAG_FEATURES,
     NUM_SUBSETS,
+    TOK_BOOSTER_START,
+    TOK_PACK_START,
     TOKEN_LENGTH_BUCKETS,
     FastBalatroVecEnv,
+    entity_action_id,
     load_content_table,
     load_subset_table,
     token_length_bucket,
@@ -223,7 +224,22 @@ def test_parallel_rollout_stress_no_nans_or_deadlocks() -> None:
 
 
 def test_token_bucket_boundaries_include_the_global_token() -> None:
-    assert TOKEN_LENGTH_BUCKETS == (12, 16, 24, 32, 48, 64, 80, 96, 116)
+    assert TOKEN_LENGTH_BUCKETS == (
+        12,
+        16,
+        24,
+        32,
+        48,
+        64,
+        80,
+        96,
+        116,
+        128,
+        160,
+        192,
+        224,
+        256,
+    )
     assert token_length_bucket(0) == 12
     assert token_length_bucket(11) == 12
     assert token_length_bucket(12) == 16
@@ -231,9 +247,12 @@ def test_token_bucket_boundaries_include_the_global_token() -> None:
     assert token_length_bucket(24) == 32
     assert token_length_bucket(48) == 64
     assert token_length_bucket(96) == 116
+    assert token_length_bucket(115) == 116
+    assert token_length_bucket(116) == 128
+    assert token_length_bucket(255) == 256
 
 
-def test_fixed_v9_token_and_action_boundaries_are_contiguous() -> None:
+def test_fixed_v10_token_and_action_boundaries_are_contiguous() -> None:
     zones = (
         ("hand", env_constants.TOK_HAND_START, env_constants.MAX_HAND_TOKENS),
         ("joker", env_constants.TOK_JOKER_START, env_constants.MAX_JOKER_TOKENS),
@@ -247,15 +266,15 @@ def test_fixed_v9_token_and_action_boundaries_are_contiguous() -> None:
     for _, start, size in zones:
         assert start == offset
         offset += size
-    assert offset == env_constants.MAX_TOKENS == 115
+    assert offset == env_constants.MAX_TOKENS == env_constants.MAX_ENTITY_TOKENS == 255
 
     assert (model_layout.HAND_SLICE.start, model_layout.HAND_SLICE.stop) == (0, 48)
-    assert (model_layout.JOKER_SLICE.start, model_layout.JOKER_SLICE.stop) == (48, 60)
-    assert (model_layout.CONSUMABLE_SLICE.start, model_layout.CONSUMABLE_SLICE.stop) == (60, 66)
-    assert (model_layout.SHOP_CARD_SLICE.start, model_layout.SHOP_CARD_SLICE.stop) == (66, 72)
-    assert (model_layout.VOUCHER_SLICE.start, model_layout.VOUCHER_SLICE.stop) == (72, 105)
-    assert (model_layout.BOOSTER_SLICE.start, model_layout.BOOSTER_SLICE.stop) == (105, 109)
-    assert (model_layout.PACK_SLICE.start, model_layout.PACK_SLICE.stop) == (109, 115)
+    assert (model_layout.JOKER_SLICE.start, model_layout.JOKER_SLICE.stop) == (48, 80)
+    assert (model_layout.CONSUMABLE_SLICE.start, model_layout.CONSUMABLE_SLICE.stop) == (80, 206)
+    assert (model_layout.SHOP_CARD_SLICE.start, model_layout.SHOP_CARD_SLICE.stop) == (206, 212)
+    assert (model_layout.VOUCHER_SLICE.start, model_layout.VOUCHER_SLICE.stop) == (212, 245)
+    assert (model_layout.BOOSTER_SLICE.start, model_layout.BOOSTER_SLICE.stop) == (245, 249)
+    assert (model_layout.PACK_SLICE.start, model_layout.PACK_SLICE.stop) == (249, 255)
 
     action_cuts = [
         env_constants.ACT_PLAY_START,
@@ -281,19 +300,19 @@ def test_fixed_v9_token_and_action_boundaries_are_contiguous() -> None:
         637,
         1274,
         1283,
-        1289,
-        1295,
-        1328,
-        1332,
-        1338,
-        1350,
-        1356,
-        1362,
-        1373,
-        1420,
-        1468,
-        1469,
-        1470,
+        1538,
+        1793,
+        2048,
+        2303,
+        2558,
+        2813,
+        3068,
+        3323,
+        3354,
+        3401,
+        3449,
+        3450,
+        3451,
     ]
 
 
@@ -324,9 +343,13 @@ def test_target_select_monotonic_add_only_and_no_cancel_loop() -> None:
         batch = env.step(np.array([ACT_CASH_OUT], dtype=np.int64))
         shop_snap = env.snapshot_env(0)
         booster_actions = [
-            ACT_OPEN_BOOSTER_START + i
+            entity_action_id("open_booster", TOK_BOOSTER_START + i)
             for i in range(4)
-            if bool(batch.action_mask[0, ACT_OPEN_BOOSTER_START + i])
+            if bool(
+                batch.action_mask[
+                    0, entity_action_id("open_booster", TOK_BOOSTER_START + i)
+                ]
+            )
         ]
 
         for b_act in booster_actions:
@@ -338,9 +361,11 @@ def test_target_select_monotonic_add_only_and_no_cancel_loop() -> None:
 
             pack_snap = env.snapshot_env(0)
             pick_actions = [
-                ACT_PICK_PACK_START + i
+                entity_action_id("pick_pack", TOK_PACK_START + i)
                 for i in range(6)
-                if bool(batch.action_mask[0, ACT_PICK_PACK_START + i])
+                if bool(
+                    batch.action_mask[0, entity_action_id("pick_pack", TOK_PACK_START + i)]
+                )
             ]
             for p_act in pick_actions:
                 env.restore_env(0, pack_snap)

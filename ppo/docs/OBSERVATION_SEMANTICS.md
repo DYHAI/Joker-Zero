@@ -10,28 +10,30 @@ hidden.
 | Channel | Shape per environment | Consumer |
 | --- | --- | --- |
 | `global_feats` | `1315 float32` | scalar context, a 128-slot deck set, and ordered Tag records |
-| `tok_valid` | `115 bool` | key-padding mask and pointer-action validity |
-| `tok_kind` | `115 int16` | entity-kind embedding |
-| `tok_center` | `115 int16` | center embedding plus static content projection |
-| `tok_slot` | `115 int16` | ordered Joker slot only; Hand is treated as a set |
-| `tok_feats` | `115 x 46 float32` | dynamic card projection plus semantic effect tags |
+| `tok_valid` | `255 bool` | key-padding mask and pointer-action validity |
+| `tok_kind` | `255 int16` | entity-kind embedding |
+| `tok_center` | `255 int16` | center embedding plus static content projection |
+| `tok_slot` | `255 int16` | ordered Joker slot only; Hand is treated as a set |
+| `tok_feats` | `255 x 46 float32` | dynamic card projection plus semantic effect tags |
 | `play_previews` | `637 x 16 float32` | exact play-subset scoring head |
-| `action_mask` | `1470 bool` | strict legal-action masking |
+| `action_mask` | `3451 bool` | strict legal-action masking |
 
 Both the global vector and every token-feature column participate in a gradient of the policy and
 value heads. A regression test verifies this rather than relying on visual inspection.
 The encoder also asserts that every entity zone fits its fixed capacity; a legal state can never
 be silently truncated.
 
-Production v9 dynamic training uses observation schema v8 and compacts the active entities before
+Production v10 dynamic training uses observation schema v9 and compacts the active entities before
 every forward:
 
 ```text
 1 Global Token + active entities, padded to a fixed bucket
 ```
 
-Buckets are `12, 16, 24, 32, 48, 64, 80, 96, 116`. Trunk outputs are scattered back to the fixed 115
-entity slots before action heads run. A 116-token sequence remains the lossless worst case.
+Buckets are `12, 16, 24, 32, 48, 64, 80, 96, 116, 128, 160, 192, 224, 256`. Trunk outputs are
+scattered back to the fixed 255 entity slots before action heads run. A 256-token sequence is the
+supported worst case. Legal per-run Negative/Joker growth above this configured capacity remains
+an explicit overflow condition rather than being silently truncated.
 
 ## Global feature blocks
 

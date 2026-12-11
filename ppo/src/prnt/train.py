@@ -85,6 +85,7 @@ class TrainConfig:
     ppo_epochs: int = 2
     minibatch_size: int = 2048
     microbatch_size: int = 512  # Gradient accumulation slice; stays <2.5 GB VRAM on RTX 4060
+    microbatch_sizes_by_token_bucket: tuple[int, ...] = ()
     clip_eps: float = 0.2
     target_kl: float = 0.03
     vf_coef: float = 1.0
@@ -292,6 +293,13 @@ def validate_train_config(cfg: TrainConfig) -> None:
         raise ValueError("total_steps must be a positive multiple of num_envs * rollout_steps")
     if cfg.ppo_epochs <= 0 or cfg.minibatch_size <= 0 or cfg.microbatch_size <= 0:
         raise ValueError("PPO epochs and minibatch sizes must be positive")
+    if cfg.microbatch_sizes_by_token_bucket:
+        if len(cfg.microbatch_sizes_by_token_bucket) != len(TOKEN_LENGTH_BUCKETS):
+            raise ValueError(
+                "microbatch_sizes_by_token_bucket must have one entry per token length bucket"
+            )
+        if any(size <= 0 for size in cfg.microbatch_sizes_by_token_bucket):
+            raise ValueError("per-bucket microbatch sizes must all be positive")
     if cfg.gamma < 0.0 or cfg.lam_tac < 0.0 or cfg.lam_mac < 0.0:
         raise ValueError("gamma and GAE lambdas must be nonnegative")
     if cfg.clip_eps <= 0.0 or cfg.target_kl < 0.0 or cfg.max_grad_norm <= 0.0:
@@ -333,6 +341,22 @@ def _standardize_masked(x: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
     return out
 
 
+def _token_bucket_microbatches(
+    minibatch_indices: torch.Tensor,
+    flat_token_buckets: torch.Tensor,
+    bucket_sizes: tuple[int, ...],
+) -> list[torch.Tensor]:
+    """Split a minibatch into exact token buckets, then into per-bucket microbatches."""
+    minibatch_buckets = flat_token_buckets[minibatch_indices]
+    chunks: list[torch.Tensor] = []
+    for bucket_index in torch.unique(minibatch_buckets).tolist():
+        bucket_indices = minibatch_indices[minibatch_buckets == bucket_index]
+        micro = min(int(bucket_sizes[bucket_index]), int(bucket_indices.numel()))
+        for start in range(0, int(bucket_indices.numel()), micro):
+            chunks.append(bucket_indices[start : start + micro])
+    return chunks
+
+
 def ppo_update(
     model: Any,
     opt_muon: torch.optim.Optimizer,
@@ -368,15 +392,26 @@ def ppo_update(
     flat_pr = buf.play_previews.reshape(total_b, NUM_SUBSETS, D_PREVIEW)
     flat_mk = buf.action_mask.reshape(total_b, ACTION_DIM)
 
+    token_lengths = flat_tv.sum(dim=-1).long() + 1
+    bucket_boundaries = torch.tensor(TOKEN_LENGTH_BUCKETS, dtype=torch.int64)
+    flat_token_bucket = torch.bucketize(token_lengths, bucket_boundaries)
+    if not bool(getattr(raw_model, "dynamic_tokens", False)):
+        flat_token_bucket.fill_(len(TOKEN_LENGTH_BUCKETS) - 1)
+    bucket_sizes = (
+        cfg.microbatch_sizes_by_token_bucket
+        if cfg.microbatch_sizes_by_token_bucket
+        else (cfg.microbatch_size,) * len(TOKEN_LENGTH_BUCKETS)
+    )
+
     model.train()
     mb = min(cfg.minibatch_size, total_b)
-    micro = min(cfg.microbatch_size, mb)
     pg_losses: list[float] = []
     v_losses: list[float] = []
     ent_tac_list: list[float] = []
     ent_mac_list: list[float] = []
     kls: list[float] = []
     clip_fracs: list[float] = []
+    micro_sizes_used: list[int] = []
     early_stopped = False
 
     for _epoch in range(cfg.ppo_epochs):
@@ -397,9 +432,13 @@ def ppo_update(
             mb_mac_ent_sum = 0.0
             mb_mac_cnt = 0
 
-            for m_start in range(0, mb_len, micro):
-                idx = mb_idx[m_start : m_start + micro]
+            for idx in _token_bucket_microbatches(
+                mb_idx,
+                flat_token_bucket,
+                bucket_sizes,
+            ):
                 chunk_len = int(idx.numel())
+                micro_sizes_used.append(chunk_len)
                 weight = chunk_len / mb_len
 
                 g = flat_g[idx].to(device, non_blocking=True)
@@ -429,7 +468,9 @@ def ppo_update(
                 ratio = log_ratio.exp()
                 with torch.no_grad():
                     mb_kl_sum += float(((ratio - 1.0) - log_ratio).sum().item())
-                    mb_clip_sum += float(((ratio - 1.0).abs() > cfg.clip_eps).float().sum().item())
+                    mb_clip_sum += float(
+                        ((ratio - 1.0).abs() > cfg.clip_eps).float().sum().item()
+                    )
 
                 surr1 = ratio * adv
                 surr2 = ratio.clamp(1.0 - cfg.clip_eps, 1.0 + cfg.clip_eps) * adv
@@ -490,6 +531,12 @@ def ppo_update(
         "approx_kl": float(np.mean(kls)) if kls else 0.0,
         "clip_frac": float(np.mean(clip_fracs)) if clip_fracs else 0.0,
         "early_stop": 1.0 if early_stopped else 0.0,
+        "microbatch_effective_mean": (
+            float(np.mean(micro_sizes_used)) if micro_sizes_used else 0.0
+        ),
+        "microbatch_effective_min": (
+            float(np.min(micro_sizes_used)) if micro_sizes_used else 0.0
+        ),
     }
 
 
@@ -1337,6 +1384,11 @@ def build_train_parser() -> argparse.ArgumentParser:
     p.add_argument("--total-steps", type=int, default=1_048_576)
     p.add_argument("--minibatch-size", type=int, default=2048)
     p.add_argument("--microbatch-size", type=int, default=512)
+    p.add_argument(
+        "--microbatch-sizes",
+        default=None,
+        help="Comma-separated per-token-bucket microbatch sizes; omitted uses --microbatch-size",
+    )
     p.add_argument("--ppo-epochs", type=int, default=2)
     p.add_argument("--gamma", type=float, default=1.0)
     p.add_argument("--lam-tac", type=float, default=0.95)
@@ -1393,6 +1445,15 @@ def train_config_from_args(args: argparse.Namespace) -> TrainConfig:
         total_steps=args.total_steps,
         minibatch_size=args.minibatch_size,
         microbatch_size=args.microbatch_size,
+        microbatch_sizes_by_token_bucket=(
+            tuple(
+                int(value)
+                for value in getattr(args, "microbatch_sizes", "").split(",")
+                if value.strip()
+            )
+            if getattr(args, "microbatch_sizes", None)
+            else ()
+        ),
         ppo_epochs=args.ppo_epochs,
         gamma=args.gamma,
         lam_tac=args.lam_tac,

@@ -1,7 +1,7 @@
 //! Single-environment state machine wrapping `jackdaw_core::game::Game`.
 //!
 //! Features:
-//! - Semantic fixed-slot action space (`ACTION_DIM = 1470`).
+//! - Semantic action space with a shared token/action pointer for entity inventory actions.
 //! - 100% pure RL learned Joker & Hand ordering (`SwapJokerRight`, `SwapHandRight`, `SortHand`)
 //!   protected by both a per-turn free-move budget and an exact visited-order cycle guard.
 //! - Full 1..=3 card targeting sub-phase (`TargetSelect`) for every Tarot & Spectral card
@@ -18,14 +18,17 @@ use jackdaw_core::state::{BlindSlot, HandSort, Phase};
 use jackdaw_data::{CenterId, center_by_key};
 
 use crate::constants::{
-    ACT_BUY_AND_USE_START, ACT_BUY_SHOP_START, ACT_CANCEL_TARGET, ACT_CASH_OUT, ACT_CONFIRM_TARGET,
-    ACT_DISCARD_START, ACT_META_START, ACT_NEXT_ROUND, ACT_OPEN_BOOSTER_START, ACT_PICK_PACK_START,
-    ACT_PLAY_START, ACT_REDEEM_VOUCHER_START, ACT_REROLL_BOSS, ACT_REROLL_SHOP, ACT_SELECT_BLIND,
-    ACT_SELL_CONSUMABLE_START, ACT_SELL_JOKER_START, ACT_SKIP_BLIND, ACT_SKIP_PACK,
-    ACT_SORT_HAND_RANK, ACT_SORT_HAND_SUIT, ACT_SWAP_HAND_RIGHT_START, ACT_SWAP_JOKER_RIGHT_START,
-    ACT_TARGET_CARD_START, ACT_USE_CONSUMABLE_START, ACTION_DIM, HAND_WINDOW, MAX_BOOSTER_TOKENS,
-    MAX_CONSUMABLE_TOKENS, MAX_HAND_TOKENS, MAX_JOKER_TOKENS, MAX_PACK_TOKENS,
-    MAX_SHOP_CARD_TOKENS, MAX_VOUCHER_TOKENS, SUBSETS,
+    ACT_CANCEL_TARGET, ACT_CASH_OUT, ACT_CONFIRM_TARGET, ACT_DISCARD_START, ACT_ENTITY_ACTION_END,
+    ACT_ENTITY_ACTION_START, ACT_META_START, ACT_NEXT_ROUND, ACT_PLAY_START, ACT_REROLL_BOSS,
+    ACT_REROLL_SHOP, ACT_SELECT_BLIND, ACT_SKIP_BLIND, ACT_SKIP_PACK, ACT_SORT_HAND_RANK,
+    ACT_SORT_HAND_SUIT, ACT_SWAP_HAND_RIGHT_START, ACT_SWAP_JOKER_RIGHT_START,
+    ACT_TARGET_CARD_START, ACTION_DIM, ENTITY_ACTION_BUY_AND_USE, ENTITY_ACTION_BUY_SHOP,
+    ENTITY_ACTION_OPEN_BOOSTER, ENTITY_ACTION_PICK_PACK, ENTITY_ACTION_REDEEM_VOUCHER,
+    ENTITY_ACTION_SELL_CONSUMABLE, ENTITY_ACTION_SELL_JOKER, ENTITY_ACTION_USE_CONSUMABLE,
+    HAND_WINDOW, MAX_BOOSTER_TOKENS, MAX_CONSUMABLE_TOKENS, MAX_HAND_TOKENS, MAX_JOKER_TOKENS,
+    MAX_PACK_TOKENS, MAX_SHOP_CARD_TOKENS, MAX_TOKENS, MAX_VOUCHER_TOKENS, SUBSETS,
+    TOK_BOOSTER_START, TOK_CONSUMABLE_START, TOK_JOKER_START, TOK_PACK_START, TOK_SHOP_CARD_START,
+    TOK_VOUCHER_START, entity_action_id,
 };
 use crate::obs::{ObsOut, TargetSelectView, encode_obs};
 use crate::preview::compute_play_previews;
@@ -300,7 +303,7 @@ impl SingleEnv {
         out
     }
 
-    /// Build the exact legality mask over `ACTION_DIM = 1470` (`0` = illegal, `1` = legal).
+    /// Build the exact legality mask over `ACTION_DIM` (`0` = illegal, `1` = legal).
     pub fn write_action_mask(&self, mask: &mut [u8]) {
         debug_assert_eq!(mask.len(), ACTION_DIM);
         mask.fill(0);
@@ -421,16 +424,28 @@ impl SingleEnv {
                 for act in self.game.legal_actions() {
                     match act {
                         Action::BuyCard(i) if i < MAX_SHOP_CARD_TOKENS => {
-                            mask[ACT_BUY_SHOP_START + i] = 1;
+                            mask[entity_action_id(
+                                ENTITY_ACTION_BUY_SHOP,
+                                TOK_SHOP_CARD_START + i,
+                            )] = 1;
                         }
                         Action::BuyAndUse { index: i, .. } if i < MAX_SHOP_CARD_TOKENS => {
-                            mask[ACT_BUY_AND_USE_START + i] = 1;
+                            mask[entity_action_id(
+                                ENTITY_ACTION_BUY_AND_USE,
+                                TOK_SHOP_CARD_START + i,
+                            )] = 1;
                         }
                         Action::RedeemVoucher(i) if i < MAX_VOUCHER_TOKENS => {
-                            mask[ACT_REDEEM_VOUCHER_START + i] = 1;
+                            mask[entity_action_id(
+                                ENTITY_ACTION_REDEEM_VOUCHER,
+                                TOK_VOUCHER_START + i,
+                            )] = 1;
                         }
                         Action::OpenBooster(i) if i < MAX_BOOSTER_TOKENS => {
-                            mask[ACT_OPEN_BOOSTER_START + i] = 1;
+                            mask[entity_action_id(
+                                ENTITY_ACTION_OPEN_BOOSTER,
+                                TOK_BOOSTER_START + i,
+                            )] = 1;
                         }
                         Action::Reroll => mask[ACT_REROLL_SHOP] = 1,
                         Action::NextRound => mask[ACT_NEXT_ROUND] = 1,
@@ -442,7 +457,7 @@ impl SingleEnv {
                 for act in self.game.legal_actions() {
                     match act {
                         Action::PickPackCard { index: i, .. } if i < MAX_PACK_TOKENS => {
-                            mask[ACT_PICK_PACK_START + i] = 1;
+                            mask[entity_action_id(ENTITY_ACTION_PICK_PACK, TOK_PACK_START + i)] = 1;
                         }
                         Action::SkipPack => mask[ACT_SKIP_PACK] = 1,
                         _ => {}
@@ -458,7 +473,7 @@ impl SingleEnv {
         // Anytime actions: Sell Jokers, Sell Consumables, Use Consumables, Swap Jokers.
         for (i, j) in gs.areas.jokers().iter().take(MAX_JOKER_TOKENS).enumerate() {
             if jackdaw_core::legal::can_sell(j, AreaId::Jokers) {
-                mask[ACT_SELL_JOKER_START + i] = 1;
+                mask[entity_action_id(ENTITY_ACTION_SELL_JOKER, TOK_JOKER_START + i)] = 1;
             }
         }
         for (i, c) in gs
@@ -469,10 +484,10 @@ impl SingleEnv {
             .enumerate()
         {
             if jackdaw_core::legal::can_sell(c, AreaId::Consumables) {
-                mask[ACT_SELL_CONSUMABLE_START + i] = 1;
+                mask[entity_action_id(ENTITY_ACTION_SELL_CONSUMABLE, TOK_CONSUMABLE_START + i)] = 1;
             }
             if self.game.consumable_usable(c.sort_id, true) {
-                mask[ACT_USE_CONSUMABLE_START + i] = 1;
+                mask[entity_action_id(ENTITY_ACTION_USE_CONSUMABLE, TOK_CONSUMABLE_START + i)] = 1;
             }
         }
         if can_free_move {
@@ -679,83 +694,117 @@ impl SingleEnv {
             } else if action_id == ACT_SORT_HAND_SUIT {
                 is_free_move = true;
                 Some(Action::SortHand(HandSort::SuitDesc))
-            } else if (ACT_BUY_SHOP_START..ACT_BUY_AND_USE_START).contains(&action_id) {
-                Some(Action::BuyCard(action_id - ACT_BUY_SHOP_START))
-            } else if (ACT_BUY_AND_USE_START..ACT_REDEEM_VOUCHER_START).contains(&action_id) {
-                let idx = action_id - ACT_BUY_AND_USE_START;
-                if let Some(c) = self.game.gs.areas.shop_jokers().get(idx).copied() {
-                    if self.maybe_start_target_select(
-                        PendingKind::BuyAndUse(idx),
-                        c.sort_id,
-                        c.center,
-                        false,
-                    ) {
-                        None
-                    } else {
-                        Some(Action::BuyAndUse {
-                            index: idx,
-                            targets: None,
-                        })
-                    }
-                } else {
-                    refused = true;
-                    None
-                }
-            } else if (ACT_REDEEM_VOUCHER_START..ACT_OPEN_BOOSTER_START).contains(&action_id) {
-                Some(Action::RedeemVoucher(action_id - ACT_REDEEM_VOUCHER_START))
-            } else if (ACT_OPEN_BOOSTER_START..ACT_PICK_PACK_START).contains(&action_id) {
-                Some(Action::OpenBooster(action_id - ACT_OPEN_BOOSTER_START))
-            } else if (ACT_PICK_PACK_START..ACT_SELL_JOKER_START).contains(&action_id) {
-                let idx = action_id - ACT_PICK_PACK_START;
-                if let Some(c) = self.game.gs.areas.pack_cards().get(idx).copied() {
-                    if c.center().consumeable
-                        && self.maybe_start_target_select(
-                            PendingKind::PickPackCard(idx),
-                            c.sort_id,
-                            c.center,
-                            true,
-                        )
+            } else if (ACT_ENTITY_ACTION_START..ACT_ENTITY_ACTION_END).contains(&action_id) {
+                let offset = action_id - ACT_ENTITY_ACTION_START;
+                let entity_action = offset / MAX_TOKENS;
+                let token_index = offset % MAX_TOKENS;
+                match entity_action {
+                    ENTITY_ACTION_BUY_SHOP
+                        if (TOK_SHOP_CARD_START..TOK_VOUCHER_START).contains(&token_index) =>
                     {
-                        None
-                    } else {
-                        Some(Action::PickPackCard {
-                            index: idx,
-                            targets: None,
+                        Some(Action::BuyCard(token_index - TOK_SHOP_CARD_START))
+                    }
+                    ENTITY_ACTION_BUY_AND_USE
+                        if (TOK_SHOP_CARD_START..TOK_VOUCHER_START).contains(&token_index) =>
+                    {
+                        let idx = token_index - TOK_SHOP_CARD_START;
+                        if let Some(c) = self.game.gs.areas.shop_jokers().get(idx).copied() {
+                            if self.maybe_start_target_select(
+                                PendingKind::BuyAndUse(idx),
+                                c.sort_id,
+                                c.center,
+                                false,
+                            ) {
+                                None
+                            } else {
+                                Some(Action::BuyAndUse {
+                                    index: idx,
+                                    targets: None,
+                                })
+                            }
+                        } else {
+                            refused = true;
+                            None
+                        }
+                    }
+                    ENTITY_ACTION_REDEEM_VOUCHER
+                        if (TOK_VOUCHER_START..TOK_BOOSTER_START).contains(&token_index) =>
+                    {
+                        Some(Action::RedeemVoucher(token_index - TOK_VOUCHER_START))
+                    }
+                    ENTITY_ACTION_OPEN_BOOSTER
+                        if (TOK_BOOSTER_START..TOK_PACK_START).contains(&token_index) =>
+                    {
+                        Some(Action::OpenBooster(token_index - TOK_BOOSTER_START))
+                    }
+                    ENTITY_ACTION_PICK_PACK
+                        if (TOK_PACK_START..MAX_TOKENS).contains(&token_index) =>
+                    {
+                        let idx = token_index - TOK_PACK_START;
+                        if let Some(c) = self.game.gs.areas.pack_cards().get(idx).copied() {
+                            if c.center().consumeable
+                                && self.maybe_start_target_select(
+                                    PendingKind::PickPackCard(idx),
+                                    c.sort_id,
+                                    c.center,
+                                    true,
+                                )
+                            {
+                                None
+                            } else {
+                                Some(Action::PickPackCard {
+                                    index: idx,
+                                    targets: None,
+                                })
+                            }
+                        } else {
+                            refused = true;
+                            None
+                        }
+                    }
+                    ENTITY_ACTION_SELL_JOKER
+                        if (TOK_JOKER_START..TOK_CONSUMABLE_START).contains(&token_index) =>
+                    {
+                        Some(Action::SellCard {
+                            area: AreaId::Jokers,
+                            index: token_index - TOK_JOKER_START,
                         })
                     }
-                } else {
-                    refused = true;
-                    None
-                }
-            } else if (ACT_SELL_JOKER_START..ACT_SELL_CONSUMABLE_START).contains(&action_id) {
-                Some(Action::SellCard {
-                    area: AreaId::Jokers,
-                    index: action_id - ACT_SELL_JOKER_START,
-                })
-            } else if (ACT_SELL_CONSUMABLE_START..ACT_USE_CONSUMABLE_START).contains(&action_id) {
-                Some(Action::SellCard {
-                    area: AreaId::Consumables,
-                    index: action_id - ACT_SELL_CONSUMABLE_START,
-                })
-            } else if (ACT_USE_CONSUMABLE_START..ACT_SWAP_JOKER_RIGHT_START).contains(&action_id) {
-                let idx = action_id - ACT_USE_CONSUMABLE_START;
-                if let Some(c) = self.game.gs.areas.consumables().get(idx).copied() {
-                    if self.maybe_start_target_select(
-                        PendingKind::UseConsumable(idx),
-                        c.sort_id,
-                        c.center,
-                        true,
-                    ) {
-                        None
-                    } else {
-                        Some(Action::UseConsumable {
-                            index: idx,
-                            targets: None,
+                    ENTITY_ACTION_SELL_CONSUMABLE
+                        if (TOK_CONSUMABLE_START..TOK_SHOP_CARD_START).contains(&token_index) =>
+                    {
+                        Some(Action::SellCard {
+                            area: AreaId::Consumables,
+                            index: token_index - TOK_CONSUMABLE_START,
                         })
                     }
-                } else {
-                    refused = true;
-                    None
+                    ENTITY_ACTION_USE_CONSUMABLE
+                        if (TOK_CONSUMABLE_START..TOK_SHOP_CARD_START).contains(&token_index) =>
+                    {
+                        let idx = token_index - TOK_CONSUMABLE_START;
+                        if let Some(c) = self.game.gs.areas.consumables().get(idx).copied() {
+                            if self.maybe_start_target_select(
+                                PendingKind::UseConsumable(idx),
+                                c.sort_id,
+                                c.center,
+                                true,
+                            ) {
+                                None
+                            } else {
+                                Some(Action::UseConsumable {
+                                    index: idx,
+                                    targets: None,
+                                })
+                            }
+                        } else {
+                            refused = true;
+                            None
+                        }
+                    }
+                    _ => {
+                        refused = true;
+                        None
+                    }
                 }
             } else if (ACT_SWAP_JOKER_RIGHT_START..ACT_SWAP_HAND_RIGHT_START).contains(&action_id) {
                 is_free_move = true;

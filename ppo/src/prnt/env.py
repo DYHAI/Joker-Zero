@@ -36,8 +36,24 @@ ACT_SWAP_HAND_RIGHT_START: int = _fast.ACT_SWAP_HAND_RIGHT_START
 ACT_TARGET_CARD_START: int = _fast.ACT_TARGET_CARD_START
 ACT_CONFIRM_TARGET: int = _fast.ACT_CONFIRM_TARGET
 ACT_CANCEL_TARGET: int = _fast.ACT_CANCEL_TARGET
+MAX_ENTITY_TOKENS: int = _fast.MAX_ENTITY_TOKENS
 MAX_TOKENS: int = _fast.MAX_TOKENS
-TOKEN_LENGTH_BUCKETS: tuple[int, ...] = (12, 16, 24, 32, 48, 64, 80, 96, MAX_TOKENS + 1)
+TOKEN_LENGTH_BUCKETS: tuple[int, ...] = (
+    12,
+    16,
+    24,
+    32,
+    48,
+    64,
+    80,
+    96,
+    116,
+    128,
+    160,
+    192,
+    224,
+    256,
+)
 MAX_HAND_TOKENS: int = _fast.MAX_HAND_TOKENS
 MAX_JOKER_TOKENS: int = _fast.MAX_JOKER_TOKENS
 MAX_CONSUMABLE_TOKENS: int = _fast.MAX_CONSUMABLE_TOKENS
@@ -52,6 +68,17 @@ TOK_SHOP_CARD_START: int = _fast.TOK_SHOP_CARD_START
 TOK_VOUCHER_START: int = _fast.TOK_VOUCHER_START
 TOK_BOOSTER_START: int = _fast.TOK_BOOSTER_START
 TOK_PACK_START: int = _fast.TOK_PACK_START
+ACT_ENTITY_ACTION_START: int = _fast.ACT_BUY_SHOP_START
+ACT_ENTITY_ACTION_END: int = _fast.ACT_USE_CONSUMABLE_START + MAX_TOKENS
+NUM_ENTITY_ACTION_TYPES: int = _fast.NUM_ENTITY_ACTION_TYPES
+ENTITY_ACTION_BUY_SHOP: int = _fast.ENTITY_ACTION_BUY_SHOP
+ENTITY_ACTION_BUY_AND_USE: int = _fast.ENTITY_ACTION_BUY_AND_USE
+ENTITY_ACTION_REDEEM_VOUCHER: int = _fast.ENTITY_ACTION_REDEEM_VOUCHER
+ENTITY_ACTION_OPEN_BOOSTER: int = _fast.ENTITY_ACTION_OPEN_BOOSTER
+ENTITY_ACTION_PICK_PACK: int = _fast.ENTITY_ACTION_PICK_PACK
+ENTITY_ACTION_SELL_JOKER: int = _fast.ENTITY_ACTION_SELL_JOKER
+ENTITY_ACTION_SELL_CONSUMABLE: int = _fast.ENTITY_ACTION_SELL_CONSUMABLE
+ENTITY_ACTION_USE_CONSUMABLE: int = _fast.ENTITY_ACTION_USE_CONSUMABLE
 D_GLOBAL: int = _fast.D_GLOBAL
 GLOBAL_CORE_FEATURES: int = _fast.GLOBAL_CORE_FEATURES
 BLIND_SELECT_FEATURE_START: int = _fast.BLIND_SELECT_FEATURE_START
@@ -75,6 +102,36 @@ CARD_FEATURE_TO_DO_HAND: int = _fast.CARD_FEATURE_TO_DO_HAND
 CARD_FEATURE_PLAYED_THIS_ANTE: int = _fast.CARD_FEATURE_PLAYED_THIS_ANTE
 CARD_FEATURE_NAMES: tuple[str, ...] = tuple(_fast.CARD_FEATURE_NAMES)
 GLOBAL_CONTEXT_FEATURE_NAMES: tuple[str, ...] = tuple(_fast.GLOBAL_CONTEXT_FEATURE_NAMES)
+
+ENTITY_ACTION_NAMES: tuple[str, ...] = (
+    "buy_shop",
+    "buy_and_use",
+    "redeem_voucher",
+    "open_booster",
+    "pick_pack",
+    "sell_joker",
+    "sell_consumable",
+    "use_consumable",
+)
+
+
+def entity_action_id(entity_action: int | str, token_index: int) -> int:
+    """Encode a shared entity action and global token index into the flat action space."""
+    if isinstance(entity_action, str):
+        entity_action = ENTITY_ACTION_NAMES.index(entity_action)
+    if not 0 <= entity_action < NUM_ENTITY_ACTION_TYPES:
+        raise ValueError(f"entity action must be in 0..{NUM_ENTITY_ACTION_TYPES - 1}")
+    if not 0 <= token_index < MAX_TOKENS:
+        raise ValueError(f"token index must be in 0..{MAX_TOKENS - 1}")
+    return ACT_ENTITY_ACTION_START + entity_action * MAX_TOKENS + token_index
+
+
+def decode_entity_action(action_id: int) -> tuple[int, int] | None:
+    """Return `(entity action, global token index)` for a unified entity action ID."""
+    if not ACT_ENTITY_ACTION_START <= action_id < ACT_ENTITY_ACTION_END:
+        return None
+    offset = action_id - ACT_ENTITY_ACTION_START
+    return divmod(offset, MAX_TOKENS)
 
 
 def token_length_bucket(active_entities: int) -> int:

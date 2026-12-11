@@ -14,6 +14,15 @@ import pytest
 import torch
 
 from prnt import dashboard, replay
+from prnt.env import (
+    TOK_BOOSTER_START,
+    TOK_CONSUMABLE_START,
+    TOK_JOKER_START,
+    TOK_PACK_START,
+    TOK_SHOP_CARD_START,
+    TOK_VOUCHER_START,
+    entity_action_id,
+)
 from prnt.model import BalatroEntityNet, ModelConfig
 
 
@@ -607,22 +616,54 @@ def test_describe_action_labels() -> None:
     assert "Rank" in replay.describe_action(replay.ACT_SORT_HAND_RANK, snap)["label"]
     assert "Suit" in replay.describe_action(replay.ACT_SORT_HAND_SUIT, snap)["label"]
 
-    assert "Buy Blueprint ($10)" == replay.describe_action(replay.ACT_BUY_SHOP_START, snap)["label"]
+    assert (
+        "Buy Blueprint ($10)"
+        == replay.describe_action(
+            entity_action_id("buy_shop", TOK_SHOP_CARD_START), snap
+        )["label"]
+    )
     assert (
         "Buy & Use Blueprint ($10)"
-        == replay.describe_action(replay.ACT_BUY_AND_USE_START, snap)["label"]
+        == replay.describe_action(
+            entity_action_id("buy_and_use", TOK_SHOP_CARD_START), snap
+        )["label"]
     )
-    assert "Redeem" in replay.describe_action(replay.ACT_REDEEM_VOUCHER_START, snap)["label"]
-    assert "Open" in replay.describe_action(replay.ACT_OPEN_BOOSTER_START, snap)["label"]
-    assert "Pick Hiker" == replay.describe_action(replay.ACT_PICK_PACK_START, snap)["label"]
     assert (
-        "Sell Blueprint (+$5)" == replay.describe_action(replay.ACT_SELL_JOKER_START, snap)["label"]
+        "Redeem"
+        in replay.describe_action(
+            entity_action_id("redeem_voucher", TOK_VOUCHER_START), snap
+        )["label"]
+    )
+    assert (
+        "Open"
+        in replay.describe_action(
+            entity_action_id("open_booster", TOK_BOOSTER_START), snap
+        )["label"]
+    )
+    assert (
+        "Pick Hiker"
+        == replay.describe_action(
+            entity_action_id("pick_pack", TOK_PACK_START), snap
+        )["label"]
+    )
+    assert (
+        "Sell Blueprint (+$5)"
+        == replay.describe_action(
+            entity_action_id("sell_joker", TOK_JOKER_START), snap
+        )["label"]
     )
     assert (
         "Sell Mercury (+$1)"
-        == replay.describe_action(replay.ACT_SELL_CONSUMABLE_START, snap)["label"]
+        == replay.describe_action(
+            entity_action_id("sell_consumable", TOK_CONSUMABLE_START), snap
+        )["label"]
     )
-    assert "Use Mercury" == replay.describe_action(replay.ACT_USE_CONSUMABLE_START, snap)["label"]
+    assert (
+        "Use Mercury"
+        == replay.describe_action(
+            entity_action_id("use_consumable", TOK_CONSUMABLE_START), snap
+        )["label"]
+    )
 
     swap_j = replay.describe_action(replay.ACT_SWAP_JOKER_RIGHT_START, snap)
     assert "Swap Joker 1 ↔ 2" in swap_j["label"]

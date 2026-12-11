@@ -10,8 +10,8 @@ The formal entry point is:
 ```bash
 cd ppo
 nohup .venv/bin/python -m prnt.Six_Tranformer_Rep.curriculum \
-  --run-dir runs/Six_Tranformer_Rep-v9-dynamic-20261211 \
-  > runs/Six_Tranformer_Rep-v9-dynamic-20261211.log 2>&1 &
+  --run-dir runs/Six_Tranformer_Rep-v10-dynamic-20261211 \
+  > runs/Six_Tranformer_Rep-v10-dynamic-20261211.log 2>&1 &
 ```
 
 The curriculum refuses incompatible or pre-audit checkpoints through model/schema metadata.
@@ -21,14 +21,15 @@ The curriculum refuses incompatible or pre-audit checkpoints through model/schem
 - Six distinct Entity Transformer blocks: one prelude, four recurrent core blocks, one coda.
 - Recurrent core executed twice: `1 + 4 * 2 + 1 = 10` effective block passes.
 - `d_model=256`, `n_heads=4`, `d_ff=672`, `d_subset=64`.
-- Total trained parameters: 8,290,072.
-- Observation schema version 8.
+- Total trained parameters: 7,962,712.
+- Observation schema version 9; model release v10.
 - 1315 global values: 387 core context, 128 x 7 public deck records, 32 ordered Tag records.
-- Fixed 115-slot capacity with 46 dynamic features each.
-- Active entities are compacted into `12/16/24/32/48/64/80/96/116` buckets before the transformer and
-  scattered back to fixed action slots afterward.
+- Fixed 255 semantic entity slots with 46 dynamic features each, plus one Global Token.
+- Active entities are compacted into `12/16/24/32/48/64/80/96/116/128/160/192/224/256`
+  buckets before the transformer.
 - 637 x 16 exact play previews.
-- Action space 1470, including 33 lossless Voucher candidates.
+- Action space 3451, including 33 Voucher candidates through a shared action-type × global
+  entity pointer.
 
 ## Algorithm
 
@@ -50,7 +51,7 @@ The curriculum refuses incompatible or pre-audit checkpoints through model/schem
 | Decisions / PPO update | 40,000 |
 | PPO epochs | 2 |
 | Minibatch | 8,192 |
-| Microbatch | 896 |
+| Microbatch by bucket | `896,896,896,896,896,768,640,512,512,448,256,160,112,80` |
 | Gamma | 1.0 |
 | Tactical / macro lambda | 0.95 / 0.95 |
 | Clip epsilon | 0.2 |

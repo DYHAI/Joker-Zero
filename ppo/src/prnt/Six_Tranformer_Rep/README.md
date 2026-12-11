@@ -40,11 +40,12 @@ resumed historical branches; they do not encode this curriculum.
   randomization, rule bending, shop synergy, targeting, enhancement gates, and Perishable
   urgency.
 - Face-down cards use content row zero and an all-zero effect vector.
-- The production model parameter count is frozen by tests. The input contract is documented in
+- The production model parameter count is frozen by tests at 7,962,712. The input contract is documented in
   [`docs/OBSERVATION_SEMANTICS.md`](../../../docs/OBSERVATION_SEMANTICS.md): 387 scalar context
-  values, a 128-record public deck set, 32 ordered held Tags, and a 115-slot entity capacity with
+  values, a 128-record public deck set, 32 ordered held Tags, and a 255-slot entity capacity with
   46 dynamic features each. Active entities are compacted into fixed execution buckets and
-  scattered back before policy heads.
+  scattered back before policy heads. Inventory actions use a shared action-type x global-entity
+  pointer.
 - Perishable presence and remaining rounds are separate features. An expired but permanently
   debuffed Joker remains distinguishable from one that never had the sticker.
 - The audit supplements data-derived randomization tags with stable center keys for Space Joker,
@@ -57,14 +58,14 @@ Production-shape tuning methodology and measured alternatives are recorded in
 
 | Stage | Stake | Train until | LR Muon / Adam |
 | --- | ---: | ---: | ---: |
-| White | 1 | 10M | `2.0e-3 / 1.0e-3` |
-| Red | 2 | 20M | `2.0e-3 / 1.0e-3` |
-| Green | 3 | 30M | `2.0e-3 / 1.0e-3` |
-| Black | 4 | 40M | `2.0e-3 / 1.0e-3` |
-| Blue | 5 | 50M | `2.0e-3 / 1.0e-3` |
-| Purple | 6 | 60M | `2.0e-3 / 1.0e-3` |
-| Orange | 7 | 70M | `2.0e-3 / 1.0e-3` |
-| Gold | 8 + 10% earlier stakes | 300M | `2.0e-3 / 1.0e-3` |
+| White | 1 | 10M | `1.0e-3 / 5.0e-4` |
+| Red | 2 | 20M | `5.0e-4 / 2.5e-4` |
+| Green | 3 | 30M | `3.0e-4 / 1.5e-4` |
+| Black | 4 | 40M | `2.5e-4 / 1.25e-4` |
+| Blue | 5 | 50M | `2.5e-4 / 1.25e-4` |
+| Purple | 6 | 60M | `1.25e-4 / 6.25e-5` |
+| Orange | 7 | 70M | `1.25e-4 / 6.25e-5` |
+| Gold | 8 + 10% earlier stakes | 300M | `1.25e-4 / 6.25e-5` |
 
 Each stage starts from the preceding stage's clean `latest.pt`; stage one starts at step zero.
 
@@ -94,6 +95,6 @@ Before loading any state, resume validates both `model_config` and the full mode
 ```bash
 cd ppo
 nohup .venv/bin/python -m prnt.Six_Tranformer_Rep.curriculum \
-  --run-dir runs/Six_Tranformer_Rep-v9-dynamic-20261211 \
-  > runs/Six_Tranformer_Rep-v9-dynamic-20261211.log 2>&1 &
+  --run-dir runs/Six_Tranformer_Rep-v10-dynamic-20261211 \
+  > runs/Six_Tranformer_Rep-v10-dynamic-20261211.log 2>&1 &
 ```

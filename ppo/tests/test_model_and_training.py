@@ -24,7 +24,12 @@ from prnt.ppo import (
     build_muon_adamw_optimizers,
     compute_two_timescale_gae,
 )
-from prnt.train import TrainConfig, train, validate_train_config
+from prnt.train import (
+    TrainConfig,
+    _token_bucket_microbatches,
+    train,
+    validate_train_config,
+)
 
 
 def test_train_config_validation_rejects_inconsistent_schedules() -> None:
@@ -35,6 +40,16 @@ def test_train_config_validation_rejects_inconsistent_schedules() -> None:
         validate_train_config(replace(TrainConfig(), ppo_epochs=0))
     with pytest.raises(ValueError, match="supported decks"):
         validate_train_config(replace(TrainConfig(), back_keys=("b_unknown",)))
+    with pytest.raises(ValueError, match="one entry per token length bucket"):
+        validate_train_config(replace(TrainConfig(), microbatch_sizes_by_token_bucket=(128,)))
+
+
+def test_token_bucket_microbatches_group_before_slicing() -> None:
+    indices = torch.tensor([0, 1, 2, 3, 4, 5])
+    buckets = torch.tensor([0, 1, 0, 2, 1, 0])
+    sizes = (2, 1, 2) + (8,) * 11
+    chunks = _token_bucket_microbatches(indices, buckets, sizes)
+    assert [chunk.tolist() for chunk in chunks] == [[0, 2], [5], [1], [4], [3]]
 
 
 def test_two_timescale_smdp_gae_skips_in_blind_decay() -> None:

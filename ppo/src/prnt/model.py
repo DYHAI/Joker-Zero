@@ -31,6 +31,7 @@ from prnt.env import (
     MAX_HAND_TOKENS,
     MAX_JOKER_TOKENS,
     MAX_TOKENS,
+    NUM_ENTITY_ACTION_TYPES,
     TOK_BOOSTER_START,
     TOK_CONSUMABLE_START,
     TOK_HAND_START,
@@ -191,13 +192,8 @@ class BalatroEntityNet(nn.Module):
             nn.Linear(d // 2, 2),
         )
 
-        # 4) Entity pointer heads (conditioned on [token, cls]).
-        self.buy_shop_head = self._make_pointer_head(d, 2)  # BuyCard + BuyAndUse
-        self.voucher_head = self._make_pointer_head(d, 1)
-        self.booster_head = self._make_pointer_head(d, 1)
-        self.pack_head = self._make_pointer_head(d, 1)
-        self.sell_joker_head = self._make_pointer_head(d, 1)
-        self.consumable_head = self._make_pointer_head(d, 2)  # SellConsumable + UseConsumable
+        # 4) Unified entity pointer head over every global token and entity action type.
+        self.entity_action_head = self._make_pointer_head(d, NUM_ENTITY_ACTION_TYPES)
         self.target_card_head = self._make_pointer_head(d, 1)
 
         # 5) Pure-RL learned ordering heads (conditioned on adjacent pair [left, right, cls]).
@@ -241,12 +237,7 @@ class BalatroEntityNet(nn.Module):
             self.disc_out,
             self.meta_head[-1],
             self.target_ctrl_head[-1],
-            self.buy_shop_head[-1],
-            self.voucher_head[-1],
-            self.booster_head[-1],
-            self.pack_head[-1],
-            self.sell_joker_head[-1],
-            self.consumable_head[-1],
+            self.entity_action_head[-1],
             self.target_card_head[-1],
             self.swap_joker_head[-1],
             self.swap_hand_head[-1],
@@ -426,16 +417,10 @@ class BalatroEntityNet(nn.Module):
             c = cls.unsqueeze(1).expand(-1, z.shape[1], -1)
             return head(torch.cat([z, c], dim=-1))
 
-        shop_pair = score_zone(SHOP_CARD_SLICE, self.buy_shop_head)  # (B, 6, 2)
-        buy_shop_logits = shop_pair[:, :, 0]  # (B, 6)
-        buy_and_use_logits = shop_pair[:, :, 1]  # (B, 6)
-        voucher_logits = score_zone(VOUCHER_SLICE, self.voucher_head).squeeze(-1)
-        booster_logits = score_zone(BOOSTER_SLICE, self.booster_head).squeeze(-1)  # (B, 4)
-        pack_logits = score_zone(PACK_SLICE, self.pack_head).squeeze(-1)  # (B, 6)
-        sell_joker_logits = score_zone(JOKER_SLICE, self.sell_joker_head).squeeze(-1)  # (B, 12)
-        cons_pair = score_zone(CONSUMABLE_SLICE, self.consumable_head)  # (B, 6, 2)
-        sell_cons_logits = cons_pair[:, :, 0]  # (B, 6)
-        use_cons_logits = cons_pair[:, :, 1]  # (B, 6)
+        entity_action_logits = score_zone(
+            slice(0, MAX_TOKENS),
+            self.entity_action_head,
+        ).reshape(b, -1)
 
         # ---- 4) Pure-RL Learned Ordering Heads (adjacent pairs) ----
         jokers = ent[:, JOKER_SLICE]  # (B, 12, D)
@@ -461,15 +446,8 @@ class BalatroEntityNet(nn.Module):
                 play_logits,  # 637
                 disc_logits,  # 637
                 meta_logits,  # 9
-                buy_shop_logits,  # 6
-                buy_and_use_logits,  # 6
-                voucher_logits,  # MAX_VOUCHER_TOKENS
-                booster_logits,  # 4
-                pack_logits,  # 6
-                sell_joker_logits,  # 12
-                sell_cons_logits,  # 6
-                use_cons_logits,  # 6
-                swap_joker_logits,  # 11
+                entity_action_logits,  # NUM_ENTITY_ACTION_TYPES * MAX_TOKENS
+                swap_joker_logits,  # MAX_JOKER_TOKENS - 1
                 swap_hand_logits,  # MAX_HAND_TOKENS - 1
                 target_card_logits,  # MAX_HAND_TOKENS
                 target_ctrl_logits,  # 2

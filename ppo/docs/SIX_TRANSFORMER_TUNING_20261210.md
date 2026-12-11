@@ -1,5 +1,8 @@
 # Six_Tranformer_Rep tuning audit
 
+> Historical v9 tuning record. Current v10 capacity, action-pointer, bucket, and microbatch
+> measurements are documented in `SIX_TRANSFORMER_V10_CAPACITY.md`.
+
 This report records the 2026-12-10 production-shape tuning pass. These are short-horizon
 sensitivity experiments, not final model-quality claims.
 

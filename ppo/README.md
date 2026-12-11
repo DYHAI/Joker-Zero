@@ -11,21 +11,21 @@
 > (`b_blue`)** through White, Red, Green, Black, Blue, Purple, Orange, and Gold Stakes. Use GitHub Releases for the
 > exact `.pt` checkpoint that pairs with the Mac live setup.
 
-## Six Transformer v9 architecture
+## Six Transformer v10 architecture
 
-The diagrams below are generated from the v9 model implementation and observation schema. They
-show the 115-slot entity contract with dynamic token buckets, structured global and run-condition
-encodings, exact play
+The diagrams below document the v10 model implementation and observation schema. They show the
+255-slot entity capacity with dynamic token buckets, structured global and run-condition encodings,
+exact play
 previews, the `1 prelude + 4 shared core blocks x 2 loops + 1 coda` transformer, and the separate
 tactical and macro critic heads.
 
 ### English
 
-![Joker-Zero v9 English architecture diagram](docs/assets/six_transformer_v9_architecture.png)
+![Joker-Zero v10 English architecture diagram](docs/assets/six_transformer_v10_architecture.png)
 
 ### 中文版
 
-![Joker-Zero v9 中文模型结构图](docs/assets/six_transformer_v9_architecture_zh.png)
+![Joker-Zero v10 中文模型结构图](docs/assets/six_transformer_v10_architecture_zh.png)
 
 ## BalatroAI Blue Deck checkpoints
 
@@ -182,10 +182,10 @@ You need [uv](https://docs.astral.sh/uv/), Rust 1.88 or newer, Python 3.12, Git,
 C/C++ linker toolchain such as `build-essential`. The first `uv sync` needs network access to PyPI
 and the pinned `jackdaw-balatro` GitHub dependency.
 
-The default v9 microbatch 896 requires a 16 GB NVIDIA GPU (the 116-token worst case peaks
-near 14.1 GiB) and
-at least 32 GB system RAM. Reserve roughly 30 GB of disk for the environment, build files,
-checkpoints, and logs. On an 8 GB GPU, reduce the microbatch and re-benchmark before training.
+The v10 per-bucket microbatch schedule is measured for a 16 GB NVIDIA GPU. It keeps 896 for the
+12-48 token buckets and reduces the long-tail buckets to 768/640/512/512/448/256/160/112/80.
+Reserve at least 32 GB system RAM and roughly 30 GB of disk for the environment, build files,
+checkpoints, and logs.
 
 ```bash
 git clone https://github.com/DYHAI/Joker-Zero.git
@@ -198,7 +198,7 @@ uv run pytest  # runs the tests (about 20 seconds)
 
 ```bash
 uv run python -m prnt.Six_Tranformer_Rep.curriculum \
-  --run-dir runs/Six_Tranformer_Rep-v9-dynamic-20261211
+  --run-dir runs/Six_Tranformer_Rep-v10-dynamic-20261211
 ```
 
 This starts the formal from-scratch curriculum: all 15 decks progress through White, Red, Green,
@@ -209,7 +209,7 @@ and Boss Practice are disabled.
 ### Evaluate
 
 ```bash
-uv run python scripts/eval_matrix.py runs/Six_Tranformer_Rep-v9-dynamic-20261211/latest.pt --no-ema \
+uv run python scripts/eval_matrix.py runs/Six_Tranformer_Rep-v10-dynamic-20261211/latest.pt --no-ema \
   --split final --stake-seeds 0 --deck-seeds 100 --gold-deck-seeds 200
 ```
 

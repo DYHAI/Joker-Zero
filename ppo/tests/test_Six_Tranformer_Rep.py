@@ -150,7 +150,7 @@ def test_semantic_model_forward_backward_condition_and_metadata() -> None:
 
     metadata = model.experiment_config
     assert metadata["model_class"] == "SixTransformerRepNet"
-    assert metadata["release_version"] == 9
+    assert metadata["release_version"] == 10
     assert (
         metadata["architecture"]
         == "six_transformer_rep_lossless_public_context_fixed_loop"
@@ -164,11 +164,16 @@ def test_semantic_model_forward_backward_condition_and_metadata() -> None:
     assert metadata["observation_schema"]["token_features"] == D_TOKEN
     assert metadata["observation_schema"]["card_feature_names"] == list(CARD_FEATURE_NAMES)
     assert metadata["observation_schema"]["global_features"] == D_GLOBAL == 1315
-    assert metadata["observation_schema"]["action_dim"] == ACTION_DIM == 1470
-    assert metadata["implementation_revision"] == 4
-    assert metadata["observation_schema"]["version"] == 8
+    assert metadata["observation_schema"]["action_dim"] == ACTION_DIM == 3451
+    assert metadata["implementation_revision"] == 5
+    assert metadata["observation_schema"]["version"] == 9
     assert metadata["observation_schema"]["token_packing"]["enabled"] is True
-    assert metadata["observation_schema"]["token_packing"]["length_buckets"][-1] == 116
+    assert metadata["observation_schema"]["token_packing"]["length_buckets"][-1] == 256
+    assert metadata["observation_schema"]["max_entity_tokens"] == 255
+    assert (
+        metadata["observation_schema"]["entity_action_layout"]["kind"]
+        == "shared_action_type_x_global_token_pointer"
+    )
     assert "active tokens first" in metadata["observation_schema"]["token_packing"]["strategy"]
     assert model.dynamic_tokens is True
     assert metadata["joker_relative_bias"]["offsets"] == 2 * MAX_JOKER_TOKENS - 1
@@ -381,27 +386,28 @@ def test_every_observation_channel_reaches_the_model() -> None:
 
 def test_shop_synergy_uses_signatures_and_ignores_invalid_tokens() -> None:
     model, _ = _small_model(torch.device("cpu"))
-    types = model.entity_type_ids[1:]
-    joker_slot = int(torch.nonzero(types == JOKER_TYPE)[0, 0])
-    shop_slot = int(torch.nonzero(types == SHOP_TYPE)[0, 0])
+    types = model.entity_type_ids.unsqueeze(0)
+    joker_slot = int(torch.nonzero(types[0] == JOKER_TYPE)[0])
+    shop_slot = int(torch.nonzero(types[0] == SHOP_TYPE)[0])
     invalid_shop_slot = shop_slot + 1
 
-    effects = torch.zeros((1, MAX_TOKENS, SEMANTIC_EFFECT_DIM), dtype=torch.float32)
+    effects = torch.zeros((1, MAX_TOKENS + 1, SEMANTIC_EFFECT_DIM), dtype=torch.float32)
     effects[0, joker_slot, JOKER_PRESENT_EFFECT] = 1.0
     effects[0, shop_slot, JOKER_PRESENT_EFFECT] = 1.0
-    tok_valid = torch.zeros((1, MAX_TOKENS), dtype=torch.bool)
-    tok_valid[0, joker_slot] = True
-    tok_valid[0, shop_slot] = True
-    scored = model._add_context_synergy(effects, tok_valid)
+    valid_seq = torch.zeros((1, MAX_TOKENS + 1), dtype=torch.bool)
+    valid_seq[0, 0] = True
+    valid_seq[0, joker_slot] = True
+    valid_seq[0, shop_slot] = True
+    scored = model._add_context_synergy(effects, valid_seq, types)
     assert scored[0, shop_slot, SHOP_JOKER_SYNERGY_EFFECT] == 0.0
 
     effects[0, joker_slot, RETRIGGER_EFFECT] = 1.0
     effects[0, shop_slot, RETRIGGER_EFFECT] = 1.0
-    matched = model._add_context_synergy(effects, tok_valid)
+    matched = model._add_context_synergy(effects, valid_seq, types)
     assert matched[0, shop_slot, SHOP_JOKER_SYNERGY_EFFECT] == 1.0
 
     effects[0, invalid_shop_slot, RETRIGGER_EFFECT] = 1.0
-    invalid = model._add_context_synergy(effects, tok_valid)
+    invalid = model._add_context_synergy(effects, valid_seq, types)
     assert invalid[0, invalid_shop_slot, SHOP_JOKER_SYNERGY_EFFECT] == 0.0
     assert invalid[0, invalid_shop_slot, SHOP_HAND_SYNERGY_EFFECT] == 0.0
 
@@ -579,6 +585,8 @@ def test_curriculum_budget_and_checkpoint_loader(tmp_path: Path) -> None:
     assert stage_config(1, tmp_path, seed=42).lr_adam == 5.0e-4
     stage_one = stage_config(1, tmp_path, seed=42)
     assert stage_one.microbatch_size == 896
+    assert stage_one.microbatch_sizes_by_token_bucket[-1] == 80
+    assert stage_one.microbatch_sizes_by_token_bucket[8] == 512
     assert stage_one.save_every == 50
     assert (
         stage_config(8, tmp_path, seed=42).total_steps
@@ -786,7 +794,7 @@ def test_checkpoint_roundtrips_best_plateau_and_resume_contract(tmp_path: Path) 
         _validate_resume_metadata(wrong_config, model, cfg)
 
 
-def test_voucher_capacity_checkpoint_metadata_upgrade_is_explicit() -> None:
+def test_v10_schema_rejects_old_voucher_capacity_checkpoint() -> None:
     model, _ = _small_model(torch.device("cpu"))
     expected = model.experiment_config
     saved = deepcopy(expected)
@@ -797,7 +805,7 @@ def test_voucher_capacity_checkpoint_metadata_upgrade_is_explicit() -> None:
     saved["observation_schema"]["token_layout"]["booster"] = [80, 4]
     saved["observation_schema"]["token_layout"]["pack"] = [84, 6]
 
-    assert experiment_metadata_compatible(saved, expected)
+    assert not experiment_metadata_compatible(saved, expected)
 
     incompatible = deepcopy(saved)
     incompatible["joker_relative_bias"]["offsets"] += 1
@@ -1095,4 +1103,4 @@ def test_policy_loaders_reject_top_level_model_class_mismatch(tmp_path: Path) ->
 
 def test_production_parameter_budget_is_frozen() -> None:
     model = SixTransformerRepNet()
-    assert sum(parameter.numel() for parameter in model.parameters()) == 8_290_072
+    assert sum(parameter.numel() for parameter in model.parameters()) == 7_962_712

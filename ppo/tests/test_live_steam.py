@@ -39,27 +39,29 @@ from prnt.env import (
     ACTION_DIM,
     MAX_HAND_TOKENS,
     NUM_SUBSETS,
+    TOK_BOOSTER_START,
+    TOK_CONSUMABLE_START,
+    TOK_JOKER_START,
+    TOK_PACK_START,
+    TOK_SHOP_CARD_START,
+    TOK_VOUCHER_START,
     FastBalatroVecEnv,
+    entity_action_id,
     load_subset_table,
 )
 from prnt.live_steam import (
     ACT_BUY_AND_USE_START,
-    ACT_BUY_SHOP_START,
     ACT_CANCEL_TARGET,
     ACT_CASH_OUT,
     ACT_CONFIRM_TARGET,
     ACT_DISCARD_START,
     ACT_META_START,
     ACT_NEXT_ROUND,
-    ACT_OPEN_BOOSTER_START,
-    ACT_PICK_PACK_START,
     ACT_PLAY_START,
     ACT_REDEEM_VOUCHER_START,
     ACT_REROLL_BOSS,
     ACT_REROLL_SHOP,
     ACT_SELECT_BLIND,
-    ACT_SELL_CONSUMABLE_START,
-    ACT_SELL_JOKER_START,
     ACT_SKIP_BLIND,
     ACT_SKIP_PACK,
     ACT_SORT_HAND_RANK,
@@ -67,7 +69,6 @@ from prnt.live_steam import (
     ACT_SWAP_HAND_RIGHT_START,
     ACT_SWAP_JOKER_RIGHT_START,
     ACT_TARGET_CARD_START,
-    ACT_USE_CONSUMABLE_START,
     PendingTargetState,
     UrllibLiveBackend,
     action_id_to_jackdaw_action,
@@ -107,24 +108,32 @@ def test_action_id_translation_all_families() -> None:
     assert action_id_to_jackdaw_action(ACT_SORT_HAND_RANK) == SortHand(mode="rank")
     assert action_id_to_jackdaw_action(ACT_SORT_HAND_SUIT) == SortHand(mode="suit")
 
-    # Shop / Pack / Inventory entity actions (1283..1361)
-    assert action_id_to_jackdaw_action(ACT_BUY_SHOP_START + 2) == BuyCard(shop_index=2)
-    assert action_id_to_jackdaw_action(ACT_BUY_AND_USE_START + 1) == BuyAndUse(
+    # Shop / Pack / Inventory entity pointer actions.
+    buy_shop_2 = entity_action_id("buy_shop", TOK_SHOP_CARD_START + 2)
+    buy_use_1 = entity_action_id("buy_and_use", TOK_SHOP_CARD_START + 1)
+    voucher_0 = entity_action_id("redeem_voucher", TOK_VOUCHER_START)
+    booster_1 = entity_action_id("open_booster", TOK_BOOSTER_START + 1)
+    pick_3 = entity_action_id("pick_pack", TOK_PACK_START + 3)
+    sell_joker_5 = entity_action_id("sell_joker", TOK_JOKER_START + 5)
+    sell_cons_2 = entity_action_id("sell_consumable", TOK_CONSUMABLE_START + 2)
+    use_cons_1 = entity_action_id("use_consumable", TOK_CONSUMABLE_START + 1)
+    assert action_id_to_jackdaw_action(buy_shop_2) == BuyCard(shop_index=2)
+    assert action_id_to_jackdaw_action(buy_use_1) == BuyAndUse(
         shop_index=1, target_indices=None
     )
-    assert action_id_to_jackdaw_action(ACT_REDEEM_VOUCHER_START + 0) == RedeemVoucher(card_index=0)
-    assert action_id_to_jackdaw_action(ACT_OPEN_BOOSTER_START + 1) == OpenBooster(card_index=1)
-    assert action_id_to_jackdaw_action(ACT_PICK_PACK_START + 3, targets=(0, 4)) == PickPackCard(
+    assert action_id_to_jackdaw_action(voucher_0) == RedeemVoucher(card_index=0)
+    assert action_id_to_jackdaw_action(booster_1) == OpenBooster(card_index=1)
+    assert action_id_to_jackdaw_action(pick_3, targets=(0, 4)) == PickPackCard(
         card_index=3, target_indices=(0, 4)
     )
-    assert action_id_to_jackdaw_action(ACT_SELL_JOKER_START + 5) == SellCard(
+    assert action_id_to_jackdaw_action(sell_joker_5) == SellCard(
         area="jokers", card_index=5
     )
-    assert action_id_to_jackdaw_action(ACT_SELL_CONSUMABLE_START + 2) == SellCard(
+    assert action_id_to_jackdaw_action(sell_cons_2) == SellCard(
         area="consumables", card_index=2
     )
     assert action_id_to_jackdaw_action(
-        ACT_USE_CONSUMABLE_START + 1, targets=(1, 2)
+        use_cons_1, targets=(1, 2)
     ) == UseConsumable(card_index=1, target_indices=(1, 2))
 
     # Ordering swaps (1337..1370)
@@ -166,14 +175,14 @@ def test_filter_balatrobot_mask_blocks_sim_only_and_preserves_supported() -> Non
     assert not bool(filtered[ACT_BUY_AND_USE_START:ACT_REDEEM_VOUCHER_START].any())
     assert bool(filtered[ACT_SELECT_BLIND])
     assert bool(filtered[ACT_SKIP_BLIND])
-    assert bool(filtered[ACT_BUY_SHOP_START + 0])
-    assert not bool(filtered[ACT_BUY_SHOP_START + 1])
-    assert bool(filtered[ACT_REDEEM_VOUCHER_START + 0])
-    assert bool(filtered[ACT_OPEN_BOOSTER_START + 1])
-    assert bool(filtered[ACT_PICK_PACK_START + 2])
-    assert bool(filtered[ACT_SELL_JOKER_START + 0])
-    assert bool(filtered[ACT_SELL_CONSUMABLE_START + 1])
-    assert bool(filtered[ACT_USE_CONSUMABLE_START + 0])
+    assert bool(filtered[entity_action_id("buy_shop", TOK_SHOP_CARD_START)])
+    assert not bool(filtered[entity_action_id("buy_shop", TOK_SHOP_CARD_START + 1)])
+    assert bool(filtered[entity_action_id("redeem_voucher", TOK_VOUCHER_START)])
+    assert bool(filtered[entity_action_id("open_booster", TOK_BOOSTER_START + 1)])
+    assert bool(filtered[entity_action_id("pick_pack", TOK_PACK_START + 2)])
+    assert bool(filtered[entity_action_id("sell_joker", TOK_JOKER_START)])
+    assert bool(filtered[entity_action_id("sell_consumable", TOK_CONSUMABLE_START + 1)])
+    assert bool(filtered[entity_action_id("use_consumable", TOK_CONSUMABLE_START)])
     assert bool(filtered[ACT_SORT_HAND_RANK])
     assert not bool(filtered[ACT_SORT_HAND_SUIT])
     assert bool(filtered[ACT_SWAP_JOKER_RIGHT_START + 0])
@@ -219,10 +228,10 @@ def test_multistep_target_select_emits_single_use_consumable_rpc() -> None:
 
     # Scripted policy: first try Cancel (0 live RPCs), then Empress -> pick 0 & 2 -> Confirm.
     script = [
-        ACT_USE_CONSUMABLE_START + 0,  # enters TargetSelect (shadow only)
+        entity_action_id("use_consumable", TOK_CONSUMABLE_START),
         ACT_TARGET_CARD_START + 1,  # picks card 1 (shadow only)
         ACT_CANCEL_TARGET,  # cancels TargetSelect (shadow only)
-        ACT_USE_CONSUMABLE_START + 0,  # enters TargetSelect again (shadow only)
+        entity_action_id("use_consumable", TOK_CONSUMABLE_START),
         ACT_TARGET_CARD_START + 0,  # picks card 0 (shadow only)
         ACT_TARGET_CARD_START + 2,  # picks card 2 (shadow only)
         ACT_CONFIRM_TARGET,  # sends single UseConsumable(0, (0, 2))!

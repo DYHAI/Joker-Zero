@@ -80,6 +80,8 @@ from prnt.env import (
     NUM_SUBSETS,
     FastBalatroVecEnv,
     StepBatch,
+    decode_entity_action,
+    entity_action_id,
     load_subset_table,
 )
 from prnt.model import BalatroEntityNet, ModelConfig
@@ -95,6 +97,13 @@ MAX_SHOP_CARD_TOKENS = _fast_env.MAX_SHOP_CARD_TOKENS
 MAX_VOUCHER_TOKENS = _fast_env.MAX_VOUCHER_TOKENS
 MAX_BOOSTER_TOKENS = _fast_env.MAX_BOOSTER_TOKENS
 MAX_PACK_TOKENS = _fast_env.MAX_PACK_TOKENS
+MAX_TOKENS = _fast_env.MAX_TOKENS
+TOK_JOKER_START = _fast_env.TOK_JOKER_START
+TOK_CONSUMABLE_START = _fast_env.TOK_CONSUMABLE_START
+TOK_SHOP_CARD_START = _fast_env.TOK_SHOP_CARD_START
+TOK_VOUCHER_START = _fast_env.TOK_VOUCHER_START
+TOK_BOOSTER_START = _fast_env.TOK_BOOSTER_START
+TOK_PACK_START = _fast_env.TOK_PACK_START
 
 ACT_PLAY_START = _fast_env.ACT_PLAY_START
 ACT_DISCARD_START = _fast_env.ACT_DISCARD_START
@@ -121,6 +130,14 @@ ACT_SWAP_HAND_RIGHT_START = _fast_env.ACT_SWAP_HAND_RIGHT_START
 ACT_TARGET_CARD_START = _fast_env.ACT_TARGET_CARD_START
 ACT_CONFIRM_TARGET = _fast_env.ACT_CONFIRM_TARGET
 ACT_CANCEL_TARGET = _fast_env.ACT_CANCEL_TARGET
+ENTITY_ACTION_BUY_SHOP = _fast_env.ENTITY_ACTION_BUY_SHOP
+ENTITY_ACTION_BUY_AND_USE = _fast_env.ENTITY_ACTION_BUY_AND_USE
+ENTITY_ACTION_REDEEM_VOUCHER = _fast_env.ENTITY_ACTION_REDEEM_VOUCHER
+ENTITY_ACTION_OPEN_BOOSTER = _fast_env.ENTITY_ACTION_OPEN_BOOSTER
+ENTITY_ACTION_PICK_PACK = _fast_env.ENTITY_ACTION_PICK_PACK
+ENTITY_ACTION_SELL_JOKER = _fast_env.ENTITY_ACTION_SELL_JOKER
+ENTITY_ACTION_SELL_CONSUMABLE = _fast_env.ENTITY_ACTION_SELL_CONSUMABLE
+ENTITY_ACTION_USE_CONSUMABLE = _fast_env.ENTITY_ACTION_USE_CONSUMABLE
 
 assert ACT_CANCEL_TARGET + 1 == ACTION_DIM == _fast_env.ACTION_DIM
 
@@ -319,7 +336,7 @@ def action_id_to_jackdaw_action(
     *,
     targets: tuple[int, ...] | None = None,
 ) -> Action:
-    """Decode a semantic action ID ``0..1370`` into the exact ``jackdaw.engine.actions`` object.
+    """Decode a semantic action ID into the exact ``jackdaw.engine.actions`` object.
 
     Raises :class:`ValueError` for out-of-range IDs or ``TargetSelect`` sub-phase IDs
     the target sub-phase actions, which are resolved via :class:`PendingTargetState` before emitting
@@ -352,24 +369,37 @@ def action_id_to_jackdaw_action(
     if action_id == ACT_SORT_HAND_SUIT:
         return SortHand(mode="suit")
 
-    if ACT_BUY_SHOP_START <= action_id < ACT_BUY_AND_USE_START:
-        return BuyCard(shop_index=action_id - ACT_BUY_SHOP_START)
-    if ACT_BUY_AND_USE_START <= action_id < ACT_REDEEM_VOUCHER_START:
-        return BuyAndUse(shop_index=action_id - ACT_BUY_AND_USE_START, target_indices=targets)
-    if ACT_REDEEM_VOUCHER_START <= action_id < ACT_OPEN_BOOSTER_START:
-        return RedeemVoucher(card_index=action_id - ACT_REDEEM_VOUCHER_START)
-    if ACT_OPEN_BOOSTER_START <= action_id < ACT_PICK_PACK_START:
-        return OpenBooster(card_index=action_id - ACT_OPEN_BOOSTER_START)
-    if ACT_PICK_PACK_START <= action_id < ACT_SELL_JOKER_START:
-        return PickPackCard(card_index=action_id - ACT_PICK_PACK_START, target_indices=targets)
-    if ACT_SELL_JOKER_START <= action_id < ACT_SELL_CONSUMABLE_START:
-        return SellCard(area="jokers", card_index=action_id - ACT_SELL_JOKER_START)
-    if ACT_SELL_CONSUMABLE_START <= action_id < ACT_USE_CONSUMABLE_START:
-        return SellCard(area="consumables", card_index=action_id - ACT_SELL_CONSUMABLE_START)
-    if ACT_USE_CONSUMABLE_START <= action_id < ACT_SWAP_JOKER_RIGHT_START:
-        return UseConsumable(
-            card_index=action_id - ACT_USE_CONSUMABLE_START, target_indices=targets
-        )
+    decoded = decode_entity_action(action_id)
+    if decoded is not None:
+        entity_action, token_index = decoded
+        if entity_action == ENTITY_ACTION_BUY_SHOP:
+            return BuyCard(shop_index=token_index - TOK_SHOP_CARD_START)
+        if entity_action == ENTITY_ACTION_BUY_AND_USE:
+            return BuyAndUse(
+                shop_index=token_index - TOK_SHOP_CARD_START,
+                target_indices=targets,
+            )
+        if entity_action == ENTITY_ACTION_REDEEM_VOUCHER:
+            return RedeemVoucher(card_index=token_index - TOK_VOUCHER_START)
+        if entity_action == ENTITY_ACTION_OPEN_BOOSTER:
+            return OpenBooster(card_index=token_index - TOK_BOOSTER_START)
+        if entity_action == ENTITY_ACTION_PICK_PACK:
+            return PickPackCard(
+                card_index=token_index - TOK_PACK_START,
+                target_indices=targets,
+            )
+        if entity_action == ENTITY_ACTION_SELL_JOKER:
+            return SellCard(area="jokers", card_index=token_index - TOK_JOKER_START)
+        if entity_action == ENTITY_ACTION_SELL_CONSUMABLE:
+            return SellCard(
+                area="consumables",
+                card_index=token_index - TOK_CONSUMABLE_START,
+            )
+        if entity_action == ENTITY_ACTION_USE_CONSUMABLE:
+            return UseConsumable(
+                card_index=token_index - TOK_CONSUMABLE_START,
+                target_indices=targets,
+            )
     if ACT_SWAP_JOKER_RIGHT_START <= action_id < ACT_SWAP_HAND_RIGHT_START:
         return SwapJokersRight(idx=action_id - ACT_SWAP_JOKER_RIGHT_START)
     if ACT_SWAP_HAND_RIGHT_START <= action_id < ACT_TARGET_CARD_START:
@@ -452,30 +482,51 @@ def filter_balatrobot_mask(
                 out[ACT_SORT_HAND_SUIT] = mask[ACT_SORT_HAND_SUIT]
         elif isinstance(act, BuyCard):
             if 0 <= act.shop_index < MAX_SHOP_CARD_TOKENS:
-                aid = ACT_BUY_SHOP_START + act.shop_index
+                aid = entity_action_id(
+                    ENTITY_ACTION_BUY_SHOP,
+                    TOK_SHOP_CARD_START + act.shop_index,
+                )
                 out[aid] = mask[aid]
         elif isinstance(act, RedeemVoucher):
             if 0 <= act.card_index < MAX_VOUCHER_TOKENS:
-                aid = ACT_REDEEM_VOUCHER_START + act.card_index
+                aid = entity_action_id(
+                    ENTITY_ACTION_REDEEM_VOUCHER,
+                    TOK_VOUCHER_START + act.card_index,
+                )
                 out[aid] = mask[aid]
         elif isinstance(act, OpenBooster):
             if 0 <= act.card_index < MAX_BOOSTER_TOKENS:
-                aid = ACT_OPEN_BOOSTER_START + act.card_index
+                aid = entity_action_id(
+                    ENTITY_ACTION_OPEN_BOOSTER,
+                    TOK_BOOSTER_START + act.card_index,
+                )
                 out[aid] = mask[aid]
         elif isinstance(act, PickPackCard):
             if 0 <= act.card_index < MAX_PACK_TOKENS:
-                aid = ACT_PICK_PACK_START + act.card_index
+                aid = entity_action_id(
+                    ENTITY_ACTION_PICK_PACK,
+                    TOK_PACK_START + act.card_index,
+                )
                 out[aid] = mask[aid]
         elif isinstance(act, SellCard):
             if act.area == "jokers" and 0 <= act.card_index < MAX_JOKER_TOKENS:
-                aid = ACT_SELL_JOKER_START + act.card_index
+                aid = entity_action_id(
+                    ENTITY_ACTION_SELL_JOKER,
+                    TOK_JOKER_START + act.card_index,
+                )
                 out[aid] = mask[aid]
             elif act.area == "consumables" and 0 <= act.card_index < MAX_CONSUMABLE_TOKENS:
-                aid = ACT_SELL_CONSUMABLE_START + act.card_index
+                aid = entity_action_id(
+                    ENTITY_ACTION_SELL_CONSUMABLE,
+                    TOK_CONSUMABLE_START + act.card_index,
+                )
                 out[aid] = mask[aid]
         elif isinstance(act, UseConsumable):
             if 0 <= act.card_index < MAX_CONSUMABLE_TOKENS:
-                aid = ACT_USE_CONSUMABLE_START + act.card_index
+                aid = entity_action_id(
+                    ENTITY_ACTION_USE_CONSUMABLE,
+                    TOK_CONSUMABLE_START + act.card_index,
+                )
                 out[aid] = mask[aid]
         elif isinstance(act, SwapJokersRight):
             if 0 <= act.idx < MAX_JOKER_TOKENS - 1:
@@ -994,15 +1045,14 @@ def play_live_game(
                 break
 
             # ---- Case 2: Consumable / Pack pick (may enter TargetSelect or execute now) ----
-            if (ACT_USE_CONSUMABLE_START <= action_id < ACT_SWAP_JOKER_RIGHT_START) or (
-                ACT_PICK_PACK_START <= action_id < ACT_SELL_JOKER_START
+            decoded = decode_entity_action(action_id)
+            if decoded is not None and decoded[0] in (
+                ENTITY_ACTION_USE_CONSUMABLE,
+                ENTITY_ACTION_PICK_PACK,
             ):
-                is_cons = ACT_USE_CONSUMABLE_START <= action_id < ACT_SWAP_JOKER_RIGHT_START
-                idx = (
-                    action_id - ACT_USE_CONSUMABLE_START
-                    if is_cons
-                    else action_id - ACT_PICK_PACK_START
-                )
+                entity_action, token_index = decoded
+                is_cons = entity_action == ENTITY_ACTION_USE_CONSUMABLE
+                idx = token_index - (TOK_CONSUMABLE_START if is_cons else TOK_PACK_START)
                 shadow_steps += 1
                 batch = shadow_env.step(np.array([action_id], dtype=np.int64))
                 next_obs = _batch_to_obs_dict(batch)

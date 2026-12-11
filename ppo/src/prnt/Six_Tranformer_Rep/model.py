@@ -50,6 +50,7 @@ from prnt.env import (
     NUM_BLINDS,
     NUM_CENTERS,
     NUM_DECK_TOKENS,
+    NUM_ENTITY_ACTION_TYPES,
     NUM_HELD_TAG_FEATURES,
     NUM_TAGS,
     TOK_BOOSTER_START,
@@ -82,8 +83,8 @@ from prnt.model import HAND_SLICE, NUM_KINDS, NUM_SLOTS, BalatroEntityNet, Model
 NUM_STAKES = 8
 NUM_DECKS_WITH_FALLBACK = 16
 SEMANTIC_EFFECT_DIM = 28
-OBSERVATION_SCHEMA_VERSION = 8
-MODEL_RELEASE_VERSION = 9
+OBSERVATION_SCHEMA_VERSION = 9
+MODEL_RELEASE_VERSION = 10
 if len(CARD_FEATURE_NAMES) != D_TOKEN:
     raise RuntimeError(
         f"card feature schema has {len(CARD_FEATURE_NAMES)} names, Rust emits {D_TOKEN}"
@@ -627,12 +628,17 @@ class SixTransformerRepNet(BalatroEntityNet):
         return {
             "architecture": "six_transformer_rep_lossless_public_context_fixed_loop",
             "release_version": MODEL_RELEASE_VERSION,
-            "implementation_revision": 4,
+            "implementation_revision": 5,
             "model_class": type(self).__name__,
             "model_config": asdict(self.cfg),
             "observation_schema": {
                 "version": OBSERVATION_SCHEMA_VERSION,
                 "action_dim": ACTION_DIM,
+                "entity_action_layout": {
+                    "kind": "shared_action_type_x_global_token_pointer",
+                    "entity_action_types": NUM_ENTITY_ACTION_TYPES,
+                    "token_indices": MAX_TOKENS,
+                },
                 "global_features": D_GLOBAL,
                 "global_core_features": GLOBAL_CORE_FEATURES,
                 "global_context_start": 272,
@@ -648,6 +654,7 @@ class SixTransformerRepNet(BalatroEntityNet):
                     "features": NUM_HELD_TAG_FEATURES,
                 },
                 "token_features": D_TOKEN,
+                "max_entity_tokens": MAX_TOKENS,
                 "token_packing": {
                     "enabled": self.dynamic_tokens,
                     "strategy": (
@@ -788,27 +795,26 @@ class SixTransformerRepNet(BalatroEntityNet):
             (static + dynamic).clamp(max=1.0),
             torch.zeros_like(static),
         )
-        effects = self._add_context_synergy(effects, tok_valid)
         return torch.cat([torch.zeros_like(effects[:, :1]), effects], dim=1)
 
     def _add_context_synergy(
         self,
         effects: torch.Tensor,
-        tok_valid: torch.Tensor,
+        valid_seq: torch.Tensor,
+        entity_type_ids: torch.Tensor,
     ) -> torch.Tensor:
         """Encode shop-card compatibility with the visible current Joker/Hand build."""
         present = effects[..., list(SEMANTIC_SIGNATURE_INDICES)] > 0
         intersection = (present[:, :, None, :] & present[:, None, :, :]).sum(dim=-1)
         union = (present[:, :, None, :] | present[:, None, :, :]).sum(dim=-1)
         similarity = intersection.to(effects.dtype) / union.clamp_min(1).to(effects.dtype)
-        # ``entity_type_ids`` describes the embedded sequence: global token followed by
-        # MAX_TOKENS content slots. Synergy features are computed before the synthetic global
-        # effect row is prepended, so align the semantic and type tensors to content slots.
-        types = self.entity_type_ids[1:].unsqueeze(0)
-        valid = tok_valid.unsqueeze(1)
+        # Operate on the already compacted execution sequence. This keeps small token buckets
+        # small even though the model reserves 255 semantic entity slots.
+        types = entity_type_ids.unsqueeze(1)
+        valid = valid_seq.unsqueeze(1)
         joker_context = valid & (types == JOKER_TYPE)
         hand_context = valid & (types == HAND_TYPE)
-        source_types = self.entity_type_ids[1:].unsqueeze(0)
+        source_types = entity_type_ids.unsqueeze(1)
         shop_source = (
             (
                 (source_types == SHOP_TYPE)
@@ -1114,6 +1120,11 @@ class SixTransformerRepNet(BalatroEntityNet):
             gather_index.unsqueeze(-1).expand(-1, -1, semantic_effects.shape[-1]),
         )
         compact_types = self.entity_type_ids[gather_index]
+        compact_effects = self._add_context_synergy(
+            compact_effects,
+            compact_valid,
+            compact_types,
+        )
         slots_with_global = torch.cat(
             [
                 torch.full((batch, 1), -1, dtype=tok_slot.dtype, device=device),
@@ -1172,6 +1183,22 @@ class SixTransformerRepNet(BalatroEntityNet):
         )
         if not self.dynamic_tokens:
             blocks = list(self.blocks)
+            valid_seq = torch.cat(
+                [
+                    torch.ones(
+                        (global_feats.shape[0], 1),
+                        device=global_feats.device,
+                        dtype=torch.bool,
+                    ),
+                    tok_valid,
+                ],
+                dim=1,
+            )
+            semantic_effects = self._add_context_synergy(
+                semantic_effects,
+                valid_seq,
+                self.entity_type_ids.unsqueeze(0),
+            )
             x = self._run_conditioned_blocks(
                 x,
                 base_bias,
