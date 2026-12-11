@@ -207,6 +207,21 @@
         <article class="chart-card">
           <div class="chart-heading">
             <div>
+              <span class="chart-kicker">SCORE</span>
+              <h3>历史最高分数</h3>
+            </div>
+            <strong id="maxScoreValue" class="chart-value">—</strong>
+          </div>
+          <p class="chart-note">训练轨迹中达到过的最高当前 Blind 分数</p>
+          <div class="chart-frame">
+            <svg id="maxScoreChart" class="line-chart" role="img" aria-label="历史最高分数随训练步数变化"></svg>
+            <div class="chart-tooltip" hidden></div>
+          </div>
+        </article>
+
+        <article class="chart-card">
+          <div class="chart-heading">
+            <div>
               <span class="chart-kicker">PACKING</span>
               <h3>有效 Token 与动态桶</h3>
             </div>

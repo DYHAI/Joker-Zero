@@ -23,9 +23,11 @@
 - Saved-state/Boss Practice: disabled
 - Curriculum: seven 20M stages through Orange (140M), then 160M Gold (300M total)
 - Runtime: NVIDIA RTX 5060 Ti 16 GB
-- Last recorded snapshot: 100,600,000 / 300,000,000 decisions, active Purple stage (update 2,515)
-- Completed final checkpoints: White 20M; Red 40M; Green 60M; Black 80M; Blue 100M
-- Published checkpoint assets: [`Joker-Zero-Flash/CHECKPOINTS.md`](Joker-Zero-Flash/CHECKPOINTS.md)
+- Flash state: paused cleanly at `122,520,000 / 300,000,000`, update `3,063`.
+- Completed final checkpoints: White 20M; Red 40M; Green 60M; Black 80M; Blue 100M.
+- Published checkpoint assets: [`Joker-Zero-Flash/CHECKPOINTS.md`](Joker-Zero-Flash/CHECKPOINTS.md).
+- Active continuation: Joker-Zero-Flash-Inf, White stake endless, 200M additional decisions.
+- Inf status: [`Joker-Zero-Flash-Inf/STATUS.md`](Joker-Zero-Flash-Inf/STATUS.md).
 - Flash status: [`Joker-Zero-Flash/STATUS.md`](Joker-Zero-Flash/STATUS.md)
 - Previous run: preserved at
   `runs/Six_Tranformer_Rep-v11-20m-warmup20-missing-deck-eval-20261211`

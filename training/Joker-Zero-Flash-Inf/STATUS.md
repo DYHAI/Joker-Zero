@@ -1,6 +1,6 @@
 # Joker-Zero-Flash-Inf status
 
-- State: preflight complete; ready for the 200M-decision continuation.
+- State: active White-stake endless continuation.
 - Source model: Joker-Zero-Flash, 5,182,104 parameters, three blocks, one forward pass, no loop.
 - Initialization checkpoint: `runs/Joker-Zero-Flash-v1-20261211/stages/07-orange/latest.pt`
 - Flash checkpoint step/update: `122,520,000 / 3,063`
@@ -14,3 +14,7 @@
 - Evaluation: endless DEV-500, 16 seeds per deck, all 15 decks.
 - Boss Practice: disabled.
 - Plateau decay: disabled.
+- Started: 2026-12-12 Asia/Shanghai.
+- Last checked: update `3`, global step `120,000`; mean Ante `8.97`, mean rounds `26.30`,
+  train win rate `80.46%`, historical maximum observed score `3,901,249`.
+- Live dashboard: `http://localhost:62825` and `http://localhost:8772`.

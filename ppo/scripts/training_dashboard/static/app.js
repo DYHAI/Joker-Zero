@@ -169,6 +169,9 @@
       ? fmtPct(training.win_rate * 100, 3)
       : "—";
     $("rndValue").textContent = finite(training.rounds) ? training.rounds.toFixed(2) : "—";
+    $("maxScoreValue").textContent = finite(training.max_score)
+      ? fmtCompact(training.max_score)
+      : "—";
 
     if (finite(data.updated_at)) {
       const stamp = new Date(data.updated_at * 1000).toLocaleTimeString("zh-CN", {
@@ -598,6 +601,11 @@
       update: row.update,
       value: row.rounds,
     }));
+    const maxScoreSeries = rows.map((row) => ({
+      step: row.step,
+      update: row.update,
+      value: row.max_score,
+    }));
     const tokenSeries = rows.map((row) => ({
       step: row.step,
       update: row.update,
@@ -635,6 +643,14 @@
       step: 0.5,
       yFormat: (value) => value.toFixed(1),
       format: (value) => value.toFixed(3),
+    });
+    renderLineChart("maxScoreChart", maxScoreSeries, {
+      title: "历史最高分数",
+      color: "#7a5c9e",
+      stageSpans,
+      minimumMax: 100,
+      yFormat: (value) => fmtCompact(value),
+      format: (value) => fmtNumber(Math.round(value)),
     });
     renderLineChart("tokenChart", tokenSeries, {
       title: "有效 Token 均值与动态桶",

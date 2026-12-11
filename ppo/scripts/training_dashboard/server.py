@@ -210,7 +210,9 @@ class TrainingReader:
         n_layers = finite_float(model_config.get("n_layers"))
         model_class = str(model_experiment.get("model_class") or "")
         model_name = (
-            "Joker-Zero-Flash"
+            "Joker-Zero-Flash-Inf"
+            if model_class == "JokerZeroFlashInfNet"
+            else "Joker-Zero-Flash"
             if model_class == "JokerZeroFlashNet"
             else "Joker-Zero"
         )
@@ -233,6 +235,9 @@ class TrainingReader:
                         "ante": finite_float(row.get("train_mean_ante")),
                         "win_rate": finite_float(row.get("train_win_rate")),
                         "rounds": finite_float(row.get("train_mean_rounds")),
+                        "max_score_observed": finite_float(
+                            row.get("train_max_score_observed")
+                        ),
                         "token_active_mean": finite_float(row.get("token_active_mean")),
                         "token_active_max": finite_float(row.get("token_active_max")),
                         "token_bucket_mean": finite_float(row.get("token_bucket_mean")),
@@ -246,6 +251,12 @@ class TrainingReader:
                     }
                 )
         history.sort(key=lambda row: (row["step"], row["stage_index"], row["update"] or 0))
+        running_max_score = 0.0
+        for row in history:
+            observed = row.get("max_score_observed")
+            if observed is not None:
+                running_max_score = max(running_max_score, observed)
+            row["max_score"] = running_max_score
 
         stage_spans = [
             {
@@ -295,6 +306,7 @@ class TrainingReader:
                 "ante": finite_float(latest.get("train_mean_ante")),
                 "win_rate": finite_float(latest.get("train_win_rate")),
                 "rounds": finite_float(latest.get("train_mean_rounds")),
+                "max_score": running_max_score,
                 "kl": finite_float(latest.get("approx_kl")),
                 "token_active_mean": finite_float(latest.get("token_active_mean")),
                 "token_active_p95": finite_float(latest.get("token_active_p95")),

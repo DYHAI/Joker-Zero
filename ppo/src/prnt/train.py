@@ -901,6 +901,7 @@ def train(
             practice_wins: list[float] = []
             loop_metric_sums: dict[str, float] = {}
             loop_metric_count = 0
+            max_score_observed = 0.0
 
             model.eval()
             with torch.inference_mode():
@@ -914,6 +915,21 @@ def train(
                         8,
                     )
                     current_ante = np.rint(batch.global_feats[:, 8] * 8.0).astype(np.int16)
+                    # g[15] is ln(1 + current blind chips) / 15. Decode the same public score
+                    # already visible to the policy for dashboard observability.
+                    score_state = np.expm1(
+                        np.clip(
+                            batch.global_feats[:, 15].astype(np.float64),
+                            0.0,
+                            40.0 / 15.0,
+                        )
+                        * 15.0
+                    )
+                    if score_state.size:
+                        max_score_observed = max(
+                            max_score_observed,
+                            float(np.nanmax(score_state)),
+                        )
                     # Copy current obs into rollout buffer.
                     buf.global_feats[t].copy_(torch.from_numpy(batch.global_feats))
                     buf.tok_valid[t].copy_(torch.from_numpy(batch.tok_valid))
@@ -1266,6 +1282,7 @@ def train(
                 "train_win_rate": float(np.mean(ep_wins)) if ep_wins else 0.0,
                 "train_mean_ante": float(np.mean(ep_antes)) if ep_antes else 0.0,
                 "train_mean_rounds": float(np.mean(ep_rounds)) if ep_rounds else 0.0,
+                "train_max_score_observed": float(max_score_observed),
                 "lr_muon": float(opt_muon.param_groups[0]["lr"]),
                 "lr_adam": float(opt_adam.param_groups[0]["lr"]),
                 "lr_scale": float(lr_scale),

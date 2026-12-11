@@ -48,6 +48,8 @@ critic's 32-point range.
 Each stage uses one zero-LR update followed by 20 linear warmup increments. Evaluation is also
 endless, over all 15 decks, and reports mean/max Ante plus cleared blinds. A resumable checkpoint is
 written every 250 PPO updates (`10M` decisions), in addition to each stage-final checkpoint.
+The live dashboard also records the highest public Blind score observed during training and plots
+the running record against global training steps.
 
 ## Train from Flash
 

@@ -65,6 +65,7 @@ def test_snapshot_keeps_global_history_and_uses_stage_local_progress(tmp_path: P
                 "train_mean_ante": 3.8,
                 "train_win_rate": 0.01,
                 "train_mean_rounds": 10.0,
+                "train_max_score_observed": 250_000.0,
                 "token_active_mean": 44.5,
                 "token_active_p95": 63.0,
                 "token_active_max": 70.0,
@@ -86,7 +87,9 @@ def test_snapshot_keeps_global_history_and_uses_stage_local_progress(tmp_path: P
     assert snapshot["training"]["stage_update"] == 1
     assert snapshot["training"]["token_active_mean"] == 44.5
     assert snapshot["training"]["token_bucket_max"] == 80.0
+    assert snapshot["training"]["max_score"] == 250_000.0
     assert snapshot["history"][-1]["token_bucket_mean"] == 62.0
+    assert snapshot["history"][-1]["max_score"] == 250_000.0
     assert [row["step"] for row in snapshot["history"]] == [
         40_000,
         10_000_000,
@@ -144,7 +147,10 @@ def test_dashboard_static_includes_realtime_token_chart() -> None:
     javascript = (DASHBOARD_STATIC / "app.js").read_text(encoding="utf-8")
     assert 'id="tokenChart"' in html
     assert 'id="tokenChartValue"' in html
+    assert 'id="maxScoreChart"' in html
+    assert 'id="maxScoreValue"' in html
     assert 'class="chart-legend"' in html
     assert "token_active_mean" in javascript
     assert "token_bucket_max" in javascript
     assert "secondarySeries" in javascript
+    assert "max_score" in javascript

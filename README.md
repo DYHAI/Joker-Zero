@@ -101,7 +101,9 @@ free ordering move = -0.001
 The 200M-decision continuation starts from the paused Flash checkpoint and uses four learning-rate
 stages (`5e-4/2.5e-4`, `3e-4/1.5e-4`, `2e-4/1e-4`, `1.25e-4/6.25e-5` Muon/Adam). Each stage has
 20 linear warmup increments. A resumable checkpoint is written every 250 updates (`10M`
-decisions), and endless validation covers all 15 decks.
+decisions), and endless validation covers all 15 decks. The live dashboard also plots the
+running record for the highest public Blind score, alongside Ante, win rate, rounds, and Token
+buckets.
 
 Code lives independently in
 [`ppo/src/prnt/Joker_Zero_Flash_Inf`](ppo/src/prnt/Joker_Zero_Flash_Inf), with run details in
@@ -356,7 +358,8 @@ Ante 8 Boss    = 额外一次性 +2.0
 200M decisions 的续训从暂停的 Flash 权重开始，使用四个学习率阶段
 （Muon/Adam：`5e-4/2.5e-4`、`3e-4/1.5e-4`、`2e-4/1e-4`、`1.25e-4/6.25e-5`）。每个阶段都有
 20 段线性 warmup；每 250 个 update（10M decisions）保存一次可恢复 checkpoint，无尽验证覆盖全部
-15 个牌组。
+15 个牌组。实时面板还会把训练轨迹中公开 Blind 分数的历史最高值作为一条独立曲线，与 Ante、
+胜率、Rounds 和 Token 桶一起按步数显示。
 
 代码位于独立目录
 [`ppo/src/prnt/Joker_Zero_Flash_Inf`](ppo/src/prnt/Joker_Zero_Flash_Inf)，训练配置和说明位于

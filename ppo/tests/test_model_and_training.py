@@ -395,6 +395,7 @@ def test_smoke_train_and_evaluate(tmp_path: Path) -> None:
     )
     metrics = train(cfg)
     assert metrics["step"] == 1024.0
+    assert metrics["train_max_score_observed"] >= 0.0
     assert (tmp_path / "smoke_run" / "latest.pt").exists()
     assert (tmp_path / "smoke_run" / "metrics.jsonl").exists()
 

@@ -57,9 +57,18 @@ Every stage begins with a zero-LR PPO update and then rises linearly through 20 
 Endless DEV-500 evaluation covers all 15 decks. Stage checkpoints are written every 250 updates
 (`10M` decisions), plus the stage-final checkpoint.
 
+The live dashboard records the highest public Blind score observed in the training trajectory and
+plots the running record against cumulative global steps, alongside Ante, win rate, rounds, and
+dynamic Token-bucket telemetry.
+
 ## Run
 
 Place or download the Flash initialization checkpoint at the path above, then:
+
+The initialization checkpoint is published in
+[`flash-inf-checkpoints-20261212`](https://github.com/DYHAI/Joker-Zero/releases/tag/flash-inf-checkpoints-20261212)
+as nine 8 MiB parts with reconstruction instructions in
+[`CHECKPOINTS.md`](CHECKPOINTS.md).
 
 ```bash
 cd ppo
