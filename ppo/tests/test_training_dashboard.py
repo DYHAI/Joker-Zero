@@ -163,4 +163,6 @@ def test_dashboard_static_includes_realtime_token_chart() -> None:
     assert "filteredSeries(maxScoreSeries)" in javascript
     assert "secondaryFilteredSeries" in javascript
     assert "EMA 滤波" in html
+    assert "实线：EMA 滤波" in html
     assert ".line-chart .filtered-line" in stylesheet
+    assert "stroke-dasharray: 5 5" in stylesheet

@@ -574,7 +574,10 @@
       });
     }
 
-    const [lastX, lastY] = coords[coords.length - 1];
+    const filteredEnd = filteredRows[filteredRows.length - 1];
+    const [lastX, lastY] = filteredEnd
+      ? [xFor(filteredEnd.step), yFor(filteredEnd.value)]
+      : coords[coords.length - 1];
     svgEl(
       "circle",
       {

@@ -582,7 +582,9 @@ h1 {
 
 .line-chart .series-line {
   fill: none;
-  stroke-width: 2;
+  stroke-width: 1.35;
+  stroke-dasharray: 5 5;
+  opacity: 0.38;
   stroke-linecap: round;
   stroke-linejoin: round;
   transition: d 360ms cubic-bezier(0.2, 0.75, 0.25, 1);
@@ -591,8 +593,9 @@ h1 {
 
 .line-chart .secondary-line {
   fill: none;
-  stroke-width: 1.6;
-  stroke-dasharray: 5 4;
+  stroke-width: 1.15;
+  stroke-dasharray: 4 5;
+  opacity: 0.34;
   stroke-linecap: round;
   stroke-linejoin: round;
   vector-effect: non-scaling-stroke;
@@ -600,22 +603,23 @@ h1 {
 
 .line-chart .filtered-line {
   fill: none;
-  stroke-width: 2.35;
-  stroke-dasharray: 8 5;
+  stroke-width: 2.8;
+  stroke-dasharray: none;
   stroke-linecap: round;
   stroke-linejoin: round;
-  opacity: 0.78;
+  opacity: 1;
   transition: d 360ms cubic-bezier(0.2, 0.75, 0.25, 1);
   vector-effect: non-scaling-stroke;
 }
 
 .line-chart .series-area {
-  opacity: 0.11;
+  opacity: 0.055;
 }
 
 .line-chart .series-dot {
   stroke: var(--surface-solid);
   stroke-width: 2;
+  opacity: 0.28;
   transition: cx 360ms ease, cy 360ms ease;
   vector-effect: non-scaling-stroke;
 }
