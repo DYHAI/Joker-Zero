@@ -60,6 +60,26 @@ tactical and macro critic heads.
 The full design comparison is in
 [`ppo/docs/JOKER_ZERO_DESIGN.md`](ppo/docs/JOKER_ZERO_DESIGN.md).
 
+## Joker-Zero-Flash
+
+Joker-Zero-Flash is an independent smaller training branch inside this repository. It preserves
+the complete Joker-Zero observation contract, conditioning, semantic effects, shared entity
+pool, action heads, dynamic Token buckets, PPO settings, curriculum boundaries, validation, and
+20-increment stage warmup. The only model change is:
+
+```text
+Joker-Zero:       6 physical blocks, recurrent core twice = 10 effective passes
+Joker-Zero-Flash: 3 physical blocks, executed once = 3 effective passes, no loop
+```
+
+| Model | Physical blocks | Loop | Effective passes | Parameters |
+| --- | ---: | --- | ---: | ---: |
+| Joker-Zero | 6 | fixed recurrent core x2 | 10 | 7,921,368 |
+| Joker-Zero-Flash | 3 | none | 3 | 5,182,104 |
+
+Flash lives in [`ppo/src/prnt/Joker_Zero_Flash`](ppo/src/prnt/Joker_Zero_Flash) with a separate
+training run directory and does not overwrite the original Joker-Zero model.
+
 ## Model
 
 - Six distinct Entity Transformer blocks: one prelude, four recurrent core blocks executed
@@ -265,6 +285,25 @@ benchmark 结果。
 
 完整设计对比见
 [`ppo/docs/JOKER_ZERO_DESIGN.md`](ppo/docs/JOKER_ZERO_DESIGN.md)。
+
+## Joker-Zero-Flash
+
+Joker-Zero-Flash 是仓库中的独立小模型训练分支。它完整继承 Joker-Zero 的观测、条件融合、
+语义效果、共享实体池、动作头、动态 Token 桶、PPO、课程边界、验证和每阶段 20 段 warmup。
+唯一改变是：
+
+```text
+Joker-Zero：       6 个物理 Block，核心循环 2 次，共 10 次有效执行
+Joker-Zero-Flash： 3 个物理 Block，单次执行，共 3 次有效执行，不使用 loop
+```
+
+| 模型 | 物理 Block | Loop | 有效执行次数 | 参数量 |
+| --- | ---: | --- | ---: | ---: |
+| Joker-Zero | 6 | 固定核心循环 2 次 | 10 | 7,921,368 |
+| Joker-Zero-Flash | 3 | 无 | 3 | 5,182,104 |
+
+Flash 使用独立目录 [`ppo/src/prnt/Joker_Zero_Flash`](ppo/src/prnt/Joker_Zero_Flash)，不会覆盖
+原有 Joker-Zero 模型或训练配置。
 
 ## 模型
 

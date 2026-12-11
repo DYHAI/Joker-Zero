@@ -1,5 +1,9 @@
 # Formal training
 
+Joker-Zero-Flash has an independent run/config folder at
+[`Joker-Zero-Flash/`](Joker-Zero-Flash/) and is the current first-pass training branch. The
+original Joker-Zero configuration below remains unchanged and can be resumed independently.
+
 The checked-in `curriculum_config.json` is the exact configuration generated for:
 
 ```text

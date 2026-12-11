@@ -36,6 +36,25 @@ See [`docs/OBSERVATION_SEMANTICS.md`](docs/OBSERVATION_SEMANTICS.md) and
 [`docs/JOKER_ZERO_DESIGN.md`](docs/JOKER_ZERO_DESIGN.md) for the complete state contract and the
 design differences from PRNT.
 
+## Joker-Zero-Flash
+
+`Joker_Zero_Flash` is the smaller first-pass training branch. It keeps every Joker-Zero input,
+semantic modifier, dynamic bucket, PPO setting, curriculum boundary, validation rule, and
+20-increment stage warmup. The only model change is:
+
+```text
+Joker-Zero:       6 physical blocks, 1 + 4x2 + 1 = 10 effective passes
+Joker-Zero-Flash: 3 physical blocks, 3 effective passes, no loop
+```
+
+Flash has 5,182,104 parameters versus 7,921,368 for Joker-Zero. It lives independently in
+[`src/prnt/Joker_Zero_Flash`](src/prnt/Joker_Zero_Flash) and uses a separate run directory:
+
+```bash
+python -m prnt.Joker_Zero_Flash.curriculum \
+  --run-dir runs/Joker-Zero-Flash-v1-20261211
+```
+
 ## v11 representation audit
 
 The public `player_view` audit removed the final inherited entity-zone caps and added the fields
@@ -210,6 +229,19 @@ Transformer、全牌组训练和双时间尺度 PPO 思路。Joker-Zero 是独�
 
 完整观测契约见 [`docs/OBSERVATION_SEMANTICS.md`](docs/OBSERVATION_SEMANTICS.md)，创新与工程差异见
 [`docs/JOKER_ZERO_DESIGN.md`](docs/JOKER_ZERO_DESIGN.md)。
+
+### Joker-Zero-Flash
+
+`Joker_Zero_Flash` 是优先训练的小模型版本。它完整继承 Joker-Zero 的所有输入表征、语义效果、
+动态 Token 桶、PPO 配置、课程边界、验证规则和每阶段 20 段 warmup。唯一改变是模型主干：
+
+```text
+Joker-Zero：       6 个物理 Block，1 + 4×2 + 1 = 10 次有效执行
+Joker-Zero-Flash： 3 个物理 Block，单次执行 3 个 Block，不使用 loop
+```
+
+Flash 参数量为 5,182,104，Joker-Zero 为 7,921,368。Flash 使用独立目录
+[`src/prnt/Joker_Zero_Flash`](src/prnt/Joker_Zero_Flash) 和独立训练目录，不覆盖原模型。
 
 ## 课程训练与 15 牌组混训
 

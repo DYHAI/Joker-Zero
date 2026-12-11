@@ -450,8 +450,10 @@ class SixTransformerRepNet(BalatroEntityNet):
         self.semantic_dim = semantic_dim
         self.dynamic_tokens = dynamic_tokens
         self.token_bucket_override = token_bucket_override
+        self._init_semantic_modules(self.cfg.d_model)
 
-        d = self.cfg.d_model
+    def _init_semantic_modules(self, d: int) -> None:
+        """Initialize the representation, conditioning, and action modules shared by variants."""
         self.global_proj = nn.Sequential(
             nn.Linear(GLOBAL_CORE_FEATURES, d),
             nn.GELU(),
@@ -475,7 +477,7 @@ class SixTransformerRepNet(BalatroEntityNet):
                     d,
                     self.cfg.n_heads,
                     self.cfg.d_ff,
-                    semantic_dim=semantic_dim,
+                    semantic_dim=self.semantic_dim,
                 )
                 for _ in range(self.cfg.n_layers)
             ]
