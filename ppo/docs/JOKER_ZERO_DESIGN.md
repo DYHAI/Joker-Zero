@@ -109,15 +109,16 @@ The formal curriculum trains one model from scratch for all 15 decks:
 
 | Stage | Stake | Train until |
 | --- | --- | ---: |
-| White | 100% White | 10M decisions |
-| Red | 90% Red + 10% White | 20M |
-| Green | 90% Green + 10% White/Red | 30M |
-| Black | 90% Black + 10% White-Green | 40M |
-| Blue | 90% Blue + 10% White-Black | 50M |
-| Purple | 90% Purple + 10% White-Blue | 60M |
-| Orange | 90% Orange + 10% White-Purple | 70M |
+| White | 100% White | 20M decisions |
+| Red | 90% Red + 10% White | 40M |
+| Green | 90% Green + 10% White/Red | 60M |
+| Black | 90% Black + 10% White-Green | 80M |
+| Blue | 90% Blue + 10% White-Black | 100M |
+| Purple | 90% Purple + 10% White-Blue | 120M |
+| Orange | 90% Orange + 10% White-Purple | 140M |
 | Gold | 90% Gold + 10% easier stakes | 300M |
 
+The first seven stages each add 20M decisions (140M total); Gold adds 160M to finish at 300M.
 Every stage samples all 15 decks, and each stage resumes from the immediately preceding stage's
 `latest.pt`. Learning rates follow PRNT's decaying schedule, and saved-state late-Ante replay
 remains disabled.

@@ -17,7 +17,7 @@ from prnt.Six_Tranformer_Rep.model import SixTransformerRepNet
 from prnt.train import ALL_BACK_KEYS, TrainConfig, train
 
 DECISIONS_PER_UPDATE = 160 * 250
-STAGE_BUDGET = 10_000_000
+STAGE_BUDGET = 20_000_000
 TOTAL_BUDGET = 300_000_000
 GOLD_BUDGET = TOTAL_BUDGET - 7 * STAGE_BUDGET
 STAGE_NAMES = ("white", "red", "green", "black", "blue", "purple", "orange", "gold")
@@ -68,8 +68,8 @@ def validate_schedule() -> None:
     """Fail before creating a run directory when the curriculum preset drifts."""
     if DECISIONS_PER_UPDATE != 40_000:
         raise ValueError("the curriculum expects 40,000 decisions per PPO update")
-    if GOLD_BUDGET != 230_000_000:
-        raise ValueError("Gold must add exactly 230M decisions after the first seven stakes")
+    if GOLD_BUDGET != 160_000_000:
+        raise ValueError("Gold must add exactly 160M decisions after the first seven stakes")
 
     for stage, name in enumerate(STAGE_NAMES, start=1):
         expected_step = stage * STAGE_BUDGET if stage < 8 else TOTAL_BUDGET

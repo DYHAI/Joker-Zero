@@ -685,7 +685,7 @@ def test_curriculum_budget_and_checkpoint_loader(tmp_path: Path) -> None:
     assert (
         stage_config(8, tmp_path, seed=42).total_steps
         - stage_config(7, tmp_path, seed=42).total_steps
-        == 230_000_000
+        == 160_000_000
     )
     schedule = curriculum_schedule(tmp_path)
     assert schedule["from_scratch"] is True

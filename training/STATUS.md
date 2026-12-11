@@ -1,8 +1,8 @@
 # Training status
 
 - Run: `Six_Tranformer_Rep-v11-shared-20261211`
-- Started: 2026-12-11 11:16 Asia/Shanghai
-- State: active White stage, started from scratch
+- Started: pending clean restart with the 20M-stage schedule
+- State: previous 10M-stage run archived; new run starts from scratch
 - Scope: all 15 standard decks, all 8 stakes, 300,000,000 decisions
 - Backbone: 6 physical Loop Transformer blocks, 10 effective block passes, 7,921,368 params
 - Observation schema: v11
@@ -19,17 +19,15 @@
 - Muon/Adam schedule: `1e-3/5e-4`, `5e-4/2.5e-4`, `3e-4/1.5e-4`,
   `2.5e-4/1.25e-4`, then `1.25e-4/6.25e-5`
 - Saved-state/Boss Practice: disabled
-- Curriculum: White through Gold, 90/10 current-to-earlier Stake replay after White
+- Curriculum: seven 20M stages through Orange (140M), then 160M Gold (300M total)
 - Runtime: NVIDIA RTX 5060 Ti 16 GB
-- Last recorded snapshot: 240,000 / 300,000,000 decisions (update 6), White stage
-- Current throughput: about 2,500-2,850 decisions/sec after the one-time compilation update
-- Active entity tokens: mean about 7.9, observed max 18; most states use the 12-token bucket
+- Last recorded snapshot: previous schedule archived after 960,000 decisions
 - Historical v9 Release:
   `v9-dynamic-stage-checkpoints-20261211` contains all final checkpoints through Orange
 - Repository-run configuration SHA-256:
-  `4af86871f569baaeb94f8357c69b4a2352b3f7999521fef3a9ed2889784a1148`
+  `ad47f1a391f451917c4e0bbecc7c15a7d48e911200b28e3c2f6afbdd131ec266`
 - Active source-run configuration SHA-256:
-  `b9a761d1ae00046f04c7197f186aef9f61b32ad6f96a0e22e504b044d6090802`
+  `b2079f3eff86054e238e1352dfc8f9c2136ec928b449d746aa741846ec02c863`
 
 The live run directory is intentionally not committed. Checkpoints and final evaluation artifacts
 will be published separately after validated training milestones.

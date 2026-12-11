@@ -68,15 +68,16 @@ resume preserves the warmup counter; a new stage resets it to zero.
 
 | Stage | Stake mixture | Train until | Muon / Adam LR |
 | --- | --- | ---: | ---: |
-| White | 100% White | 10M | `1e-3 / 5e-4` |
-| Red | 90% Red + 10% White | 20M | `5e-4 / 2.5e-4` |
-| Green | 90% Green + 10% White/Red | 30M | `3e-4 / 1.5e-4` |
-| Black | 90% Black + 10% White-Green | 40M | `2.5e-4 / 1.25e-4` |
-| Blue | 90% Blue + 10% White-Black | 50M | `2.5e-4 / 1.25e-4` |
-| Purple | 90% Purple + 10% White-Blue | 60M | `1.25e-4 / 6.25e-5` |
-| Orange | 90% Orange + 10% White-Purple | 70M | `1.25e-4 / 6.25e-5` |
+| White | 100% White | 20M | `1e-3 / 5e-4` |
+| Red | 90% Red + 10% White | 40M | `5e-4 / 2.5e-4` |
+| Green | 90% Green + 10% White/Red | 60M | `3e-4 / 1.5e-4` |
+| Black | 90% Black + 10% White-Green | 80M | `2.5e-4 / 1.25e-4` |
+| Blue | 90% Blue + 10% White-Black | 100M | `2.5e-4 / 1.25e-4` |
+| Purple | 90% Purple + 10% White-Blue | 120M | `1.25e-4 / 6.25e-5` |
+| Orange | 90% Orange + 10% White-Purple | 140M | `1.25e-4 / 6.25e-5` |
 | Gold | 90% Gold + 10% uniform White-Orange | 300M | `1.25e-4 / 6.25e-5` |
 
+The first seven stages each add 20M decisions (140M total). Gold adds 160M to finish at 300M.
 All stages sample all 15 standard decks. Each stage resumes only from the immediately preceding
 stage's `latest.pt`.
 

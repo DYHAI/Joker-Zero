@@ -58,15 +58,16 @@ Production-shape tuning methodology and measured alternatives are recorded in
 
 | Stage | Stake | Train until | LR Muon / Adam |
 | --- | ---: | ---: | ---: |
-| White | 1 | 10M | `1.0e-3 / 5.0e-4` |
-| Red | 2 | 20M | `5.0e-4 / 2.5e-4` |
-| Green | 3 | 30M | `3.0e-4 / 1.5e-4` |
-| Black | 4 | 40M | `2.5e-4 / 1.25e-4` |
-| Blue | 5 | 50M | `2.5e-4 / 1.25e-4` |
-| Purple | 6 | 60M | `1.25e-4 / 6.25e-5` |
-| Orange | 7 | 70M | `1.25e-4 / 6.25e-5` |
+| White | 1 | 20M | `1.0e-3 / 5.0e-4` |
+| Red | 2 | 40M | `5.0e-4 / 2.5e-4` |
+| Green | 3 | 60M | `3.0e-4 / 1.5e-4` |
+| Black | 4 | 80M | `2.5e-4 / 1.25e-4` |
+| Blue | 5 | 100M | `2.5e-4 / 1.25e-4` |
+| Purple | 6 | 120M | `1.25e-4 / 6.25e-5` |
+| Orange | 7 | 140M | `1.25e-4 / 6.25e-5` |
 | Gold | 8 + 10% earlier stakes | 300M | `1.25e-4 / 6.25e-5` |
 
+The first seven stages each add 20M decisions (140M total), and Gold adds 160M to finish at 300M.
 Each stage starts from the preceding stage's clean `latest.pt`; stage one starts at step zero.
 Every stage also starts with a zero-LR optimizer update and then linearly reaches its stage LR
 after ten nominal warmup increments (`0, 10, ..., 90, then 100%`). At 40K decisions per update,

@@ -89,13 +89,13 @@ Every PPO update contains `160 environments x 250 rollout steps = 40,000` decisi
 
 | Stage | Stake mixture | Train until | Muon / Adam LR | Evaluation |
 | --- | --- | ---: | ---: | ---: |
-| White | 100% White | 10M | `1e-3 / 5e-4` | every 50 updates |
-| Red | 90% Red + 10% White | 20M | `5e-4 / 2.5e-4` | every 50 |
-| Green | 90% Green + 10% White-Red | 30M | `3e-4 / 1.5e-4` | every 50 |
-| Black | 90% Black + 10% White-Green | 40M | `2.5e-4 / 1.25e-4` | every 50 |
-| Blue | 90% Blue + 10% White-Black | 50M | `2.5e-4 / 1.25e-4` | every 50 |
-| Purple | 90% Purple + 10% White-Blue | 60M | `1.25e-4 / 6.25e-5` | every 50 |
-| Orange | 90% Orange + 10% White-Purple | 70M | `1.25e-4 / 6.25e-5` | every 50 |
+| White | 100% White | 20M | `1e-3 / 5e-4` | every 50 updates |
+| Red | 90% Red + 10% White | 40M | `5e-4 / 2.5e-4` | every 50 |
+| Green | 90% Green + 10% White-Red | 60M | `3e-4 / 1.5e-4` | every 50 |
+| Black | 90% Black + 10% White-Green | 80M | `2.5e-4 / 1.25e-4` | every 50 |
+| Blue | 90% Blue + 10% White-Black | 100M | `2.5e-4 / 1.25e-4` | every 50 |
+| Purple | 90% Purple + 10% White-Blue | 120M | `1.25e-4 / 6.25e-5` | every 50 |
+| Orange | 90% Orange + 10% White-Purple | 140M | `1.25e-4 / 6.25e-5` | every 50 |
 | Gold | 90% Gold + 10% uniform White-Orange | 300M | `1.25e-4 / 6.25e-5` | every 250 |
 
 “90% Orange + 10% White-Purple” means each reset has a 90% chance of the current target Stake
@@ -104,7 +104,8 @@ for example, stage 7 uses 63 Orange samples and one sample from each of White th
 its 70-entry stake table. The 90/10 mix prevents catastrophic forgetting while keeping the
 current Stake dominant.
 
-All 15 decks are independently sampled uniformly at every reset, including automatic resets
+The first seven stages each add 20M decisions, for 140M total. Gold then adds 160M decisions to
+finish at 300M. All 15 decks are independently sampled uniformly at every reset, including automatic resets
 after an episode. Deck and Stake are sampled separately. Evaluation still reports every deck
 separately on fixed DEV-500 seeds.
 
@@ -216,19 +217,20 @@ Transformer、全牌组训练和双时间尺度 PPO 思路。Joker-Zero 是独�
 
 | 阶段 | Stake 采样 | 训练到 | Muon / Adam 学习率 | 评估/保存 |
 | --- | --- | ---: | ---: | ---: |
-| White | 100% White | 10M | `1e-3 / 5e-4` | 每 50 updates |
-| Red | 90% Red + 10% White | 20M | `5e-4 / 2.5e-4` | 每 50 |
-| Green | 90% Green + 10% White-Red | 30M | `3e-4 / 1.5e-4` | 每 50 |
-| Black | 90% Black + 10% White-Green | 40M | `2.5e-4 / 1.25e-4` | 每 50 |
-| Blue | 90% Blue + 10% White-Black | 50M | `2.5e-4 / 1.25e-4` | 每 50 |
-| Purple | 90% Purple + 10% White-Blue | 60M | `1.25e-4 / 6.25e-5` | 每 50 |
-| Orange | 90% Orange + 10% White-Purple | 70M | `1.25e-4 / 6.25e-5` | 每 50 |
+| White | 100% White | 20M | `1e-3 / 5e-4` | 每 50 updates |
+| Red | 90% Red + 10% White | 40M | `5e-4 / 2.5e-4` | 每 50 |
+| Green | 90% Green + 10% White-Red | 60M | `3e-4 / 1.5e-4` | 每 50 |
+| Black | 90% Black + 10% White-Green | 80M | `2.5e-4 / 1.25e-4` | 每 50 |
+| Blue | 90% Blue + 10% White-Black | 100M | `2.5e-4 / 1.25e-4` | 每 50 |
+| Purple | 90% Purple + 10% White-Blue | 120M | `1.25e-4 / 6.25e-5` | 每 50 |
+| Orange | 90% Orange + 10% White-Purple | 140M | `1.25e-4 / 6.25e-5` | 每 50 |
 | Gold | 90% Gold + 10% White-Orange 均匀 | 300M | `1.25e-4 / 6.25e-5` | 每 250 |
 
 “90% Orange + 10% White–Purple”表示每次 reset 有 90% 概率使用当前目标 Orange Stake，剩余
 10% 在所有更简单 Stake 之间均匀分配。例如第 7 阶段使用 63 个 Orange 与 White、Red、Green、
 Black、Blue、Purple 各一个，共 70 个 Stake 采样项。这样既能专注当前难度，也能减少灾难性遗忘。
 
+前七个阶段各增加 2,000 万决策，共 1.4 亿；Gold 再增加 1.6 亿，最终仍为 3 亿决策。
 全部 8 个阶段都同时混训 15 个标准牌组。每次 reset 独立均匀抽样牌组，再独立按当前阶段抽样
 Stake；阶段开始时只恢复上一阶段的 `latest.pt`，不会从更早实验的权重继续训练。
 

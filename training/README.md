@@ -12,15 +12,17 @@ coefficients, evaluation cadence, checkpoint cadence, and optimizer settings.
 The 300M-step curriculum is:
 
 ```text
-White   ->  10M
-Red     ->  20M
-Green   ->  30M
-Black   ->  40M
-Blue    ->  50M
-Purple  ->  60M
-Orange  ->  70M
+White   ->  20M
+Red     ->  40M
+Green   ->  60M
+Black   ->  80M
+Blue    -> 100M
+Purple  -> 120M
+Orange  -> 140M
 Gold    -> 300M
 ```
+
+The first seven stages each add 20M decisions (140M total). Gold adds the remaining 160M.
 
 All stages sample all 15 decks. White uses 100% White; every later stage uses 90% of its current
 Stake plus 10% uniformly replayed earlier stakes. Gold therefore uses 90% Gold plus 10%

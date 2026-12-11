@@ -88,14 +88,17 @@ The exact 300M-decision curriculum used by the current run is:
 
 | Stage | Target Stake behavior | Train until | Evaluation / save cadence |
 | --- | --- | ---: | ---: |
-| White | 100% White, all 15 decks | 10M | every 50 updates |
-| Red | 90% Red + 10% White, all 15 decks | 20M | every 50 updates |
-| Green | 90% Green + 10% White/Red, all 15 decks | 30M | every 50 updates |
-| Black | 90% Black + 10% White-Green, all 15 decks | 40M | every 50 updates |
-| Blue | 90% Blue + 10% White-Black, all 15 decks | 50M | every 50 updates |
-| Purple | 90% Purple + 10% White-Blue, all 15 decks | 60M | every 50 updates |
-| Orange | 90% Orange + 10% White-Purple, all 15 decks | 70M | every 50 updates |
+| White | 100% White, all 15 decks | 20M | every 50 updates |
+| Red | 90% Red + 10% White, all 15 decks | 40M | every 50 updates |
+| Green | 90% Green + 10% White/Red, all 15 decks | 60M | every 50 updates |
+| Black | 90% Black + 10% White-Green, all 15 decks | 80M | every 50 updates |
+| Blue | 90% Blue + 10% White-Black, all 15 decks | 100M | every 50 updates |
+| Purple | 90% Purple + 10% White-Blue, all 15 decks | 120M | every 50 updates |
+| Orange | 90% Orange + 10% White-Purple, all 15 decks | 140M | every 50 updates |
 | Gold | 90% Gold + 10% uniform White-Orange | 300M | every 250 updates |
+
+The first seven stages each add 20M decisions, for 140M total. Gold adds the remaining 160M and
+finishes at 300M.
 
 ### Mixed-deck training
 
@@ -123,7 +126,7 @@ the warmup counter; crossing a stage boundary resets it.
 ### Stage lifecycle
 
 1. **Stage 1:** initialize a fresh `SixTransformerRepNet`, create the stage directory, and train
-   White from step 0 to 10M.
+   White from step 0 to 20M.
 2. **Every following stage:** resume only from the preceding stage's `latest.pt`, reset
    stage-specific evaluation history, apply that stage's entropy, target-KL, and scheduled
    learning rate, and restart LR warmup from zero.
@@ -288,14 +291,16 @@ v11 共享实体池与动态 microbatch 研究见
 
 | 阶段 | 目标 Stake 行为 | 训练到 | 评估/保存频率 |
 | --- | --- | ---: | ---: |
-| White | 100% White，全部 15 牌组 | 10M | 每 50 updates |
-| Red | 90% Red + 10% White，全部 15 牌组 | 20M | 每 50 updates |
-| Green | 90% Green + 10% White/Red，全部 15 牌组 | 30M | 每 50 updates |
-| Black | 90% Black + 10% White–Green，全部 15 牌组 | 40M | 每 50 updates |
-| Blue | 90% Blue + 10% White–Black，全部 15 牌组 | 50M | 每 50 updates |
-| Purple | 90% Purple + 10% White–Blue，全部 15 牌组 | 60M | 每 50 updates |
-| Orange | 90% Orange + 10% White–Purple，全部 15 牌组 | 70M | 每 50 updates |
+| White | 100% White，全部 15 牌组 | 20M | 每 50 updates |
+| Red | 90% Red + 10% White，全部 15 牌组 | 40M | 每 50 updates |
+| Green | 90% Green + 10% White/Red，全部 15 牌组 | 60M | 每 50 updates |
+| Black | 90% Black + 10% White–Green，全部 15 牌组 | 80M | 每 50 updates |
+| Blue | 90% Blue + 10% White–Black，全部 15 牌组 | 100M | 每 50 updates |
+| Purple | 90% Purple + 10% White–Blue，全部 15 牌组 | 120M | 每 50 updates |
+| Orange | 90% Orange + 10% White–Purple，全部 15 牌组 | 140M | 每 50 updates |
 | Gold | 90% Gold + 10% 均匀 White–Orange | 300M | 每 250 updates |
+
+前七个阶段各增加 20M 决策，共 140M；Gold 再增加 160M，最终仍为 300M。
 
 ### 15 牌组混训
 
