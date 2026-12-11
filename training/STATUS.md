@@ -1,7 +1,7 @@
 # Training status
 
 - Run: `Six_Tranformer_Rep-v11-shared-20261211`
-- Started: pending restart after action-layout audit
+- Started: 2026-12-11 11:16 Asia/Shanghai
 - State: active White stage, started from scratch
 - Scope: all 15 standard decks, all 8 stakes, 300,000,000 decisions
 - Backbone: 6 physical Loop Transformer blocks, 10 effective block passes, 7,921,368 params
@@ -21,7 +21,9 @@
 - Saved-state/Boss Practice: disabled
 - Curriculum: White through Gold, 90/10 current-to-earlier Stake replay after White
 - Runtime: NVIDIA RTX 5060 Ti 16 GB
-- Current snapshot: final verification complete, awaiting launch
+- Current snapshot: 120,000 / 300,000,000 decisions (update 3), White stage
+- Current throughput: about 2,600 decisions/sec after the one-time compilation update
+- Active entity tokens: mean about 7.9, observed max 18; most states use the 12-token bucket
 - Historical v9 Release:
   `v9-dynamic-stage-checkpoints-20261211` contains all final checkpoints through Orange
 - Repository-run configuration SHA-256:
