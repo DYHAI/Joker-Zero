@@ -311,6 +311,19 @@
     });
   }
 
+  const FILTER_ALPHA = 0.08;
+
+  function filteredSeries(series, alpha = FILTER_ALPHA) {
+    let state = null;
+    return (series || []).map((row) => {
+      if (!finite(row.step) || !finite(row.value)) {
+        return { ...row, value: null };
+      }
+      state = state == null ? row.value : alpha * row.value + (1 - alpha) * state;
+      return { ...row, value: state };
+    });
+  }
+
   function renderLineChart(svgId, series, options) {
     const svg = $(svgId);
     const frame = svg.closest(".chart-frame");
@@ -327,12 +340,27 @@
     const secondaryRows = (options.secondarySeries || []).filter(
       (row) => finite(row.step) && finite(row.value),
     );
+    const filteredRows = (options.filteredSeries || []).filter(
+      (row) => finite(row.step) && finite(row.value),
+    );
+    const secondaryFilteredRows = (
+      options.secondaryFilteredSeries || []
+    ).filter((row) => finite(row.step) && finite(row.value));
+    const filteredByStep = new Map(
+      filteredRows.map((row) => [row.step, row.value]),
+    );
+    const secondaryFilteredByStep = new Map(
+      secondaryFilteredRows.map((row) => [row.step, row.value]),
+    );
     svg.setAttribute(
       "aria-label",
       rows.length
         ? `${options.title}随训练步数变化，最新值 ${options.format(rows[rows.length - 1].value)}` +
           (secondaryRows.length
             ? `，${options.secondaryLabel || "第二序列"} ${options.secondaryFormat(secondaryRows[secondaryRows.length - 1].value)}`
+            : "") +
+          (filteredRows.length
+            ? `，EMA 滤波 ${options.format(filteredRows[filteredRows.length - 1].value)}`
             : "")
         : `${options.title}尚无训练数据`,
     );
@@ -359,6 +387,8 @@
     const rawMax = Math.max(
       ...rows.map((row) => row.value),
       ...secondaryRows.map((row) => row.value),
+      ...filteredRows.map((row) => row.value),
+      ...secondaryFilteredRows.map((row) => row.value),
     );
     const yMax = options.fixedMax ?? niceMaximum(rawMax, options.minimumMax, options.step ?? 0.5);
     const xFor = (value) =>
@@ -482,6 +512,50 @@
       svg,
     );
 
+    if (secondaryFilteredRows.length) {
+      const coordinates = secondaryFilteredRows.map((row) => [
+        xFor(row.step),
+        yFor(row.value),
+      ]);
+      const path = coordinates
+        .map(
+          ([x, y], index) =>
+            `${index ? "L" : "M"}${x.toFixed(2)},${y.toFixed(2)}`,
+        )
+        .join(" ");
+      svgEl(
+        "path",
+        {
+          d: path,
+          stroke: options.secondaryColor || "#9a7130",
+          class: "filtered-line",
+        },
+        svg,
+      );
+    }
+
+    if (filteredRows.length) {
+      const coordinates = filteredRows.map((row) => [
+        xFor(row.step),
+        yFor(row.value),
+      ]);
+      const path = coordinates
+        .map(
+          ([x, y], index) =>
+            `${index ? "L" : "M"}${x.toFixed(2)},${y.toFixed(2)}`,
+        )
+        .join(" ");
+      svgEl(
+        "path",
+        {
+          d: path,
+          stroke: options.color,
+          class: "filtered-line",
+        },
+        svg,
+      );
+    }
+
     if (rows.length <= 28) {
       coords.forEach(([x, y], index) => {
         svgEl(
@@ -566,9 +640,17 @@
         `<span>${stagePrefix}${stepLabel(row.step)} global steps` +
         `${finite(row.update) ? ` · #${fmtNumber(row.update)}` : ""}</span>` +
         `<strong>${options.format(row.value)}</strong>` +
+        (filteredByStep.has(row.step)
+          ? `<span class="secondary-value">EMA 滤波 ` +
+            `${options.format(filteredByStep.get(row.step))}</span>`
+          : "") +
         (secondaryRows[nearestIndex]
           ? `<span class="secondary-value">${options.secondaryLabel || "第二序列"} ` +
             `${options.secondaryFormat(secondaryRows[nearestIndex].value)}</span>`
+          : "") +
+        (secondaryFilteredByStep.has(row.step)
+          ? `<span class="secondary-value">${options.secondaryFilteredLabel || "第二序列 EMA"} ` +
+            `${options.secondaryFormat(secondaryFilteredByStep.get(row.step))}</span>`
           : "");
       const frameRect = frame.getBoundingClientRect();
       const localX = ((x / W) * rect.width) + (rect.left - frameRect.left);
@@ -620,6 +702,7 @@
     renderLineChart("anteChart", anteSeries, {
       title: "平均 Ante",
       color: "#c96442",
+      filteredSeries: filteredSeries(anteSeries),
       stageSpans,
       minimumMax: 1.5,
       step: 0.5,
@@ -629,6 +712,7 @@
     renderLineChart("winChart", winSeries, {
       title: "训练胜率",
       color: "#6f8067",
+      filteredSeries: filteredSeries(winSeries),
       stageSpans,
       fixedMax: 100,
       minimumMax: 100,
@@ -638,6 +722,7 @@
     renderLineChart("rndChart", rndSeries, {
       title: "平均 Rounds",
       color: "#a77b3a",
+      filteredSeries: filteredSeries(rndSeries),
       stageSpans,
       minimumMax: 1.5,
       step: 0.5,
@@ -647,6 +732,7 @@
     renderLineChart("maxScoreChart", maxScoreSeries, {
       title: "历史最高分数",
       color: "#7a5c9e",
+      filteredSeries: filteredSeries(maxScoreSeries),
       stageSpans,
       minimumMax: 100,
       yFormat: (value) => fmtCompact(value),
@@ -655,8 +741,11 @@
     renderLineChart("tokenChart", tokenSeries, {
       title: "有效 Token 均值与动态桶",
       color: "#55758a",
+      filteredSeries: filteredSeries(tokenSeries),
       secondarySeries: tokenBucketSeries,
+      secondaryFilteredSeries: filteredSeries(tokenBucketSeries),
       secondaryLabel: "使用桶",
+      secondaryFilteredLabel: "使用桶 EMA",
       secondaryColor: "#a77b3a",
       secondaryStep: true,
       secondaryFormat: (value) => `${value.toFixed(0)} tokens`,

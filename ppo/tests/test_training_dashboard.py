@@ -145,6 +145,7 @@ def test_snapshot_switches_atomically_to_empty_new_stage(tmp_path: Path) -> None
 def test_dashboard_static_includes_realtime_token_chart() -> None:
     html = (DASHBOARD_STATIC / "index.html").read_text(encoding="utf-8")
     javascript = (DASHBOARD_STATIC / "app.js").read_text(encoding="utf-8")
+    stylesheet = (DASHBOARD_STATIC / "style.css").read_text(encoding="utf-8")
     assert 'id="tokenChart"' in html
     assert 'id="tokenChartValue"' in html
     assert 'id="maxScoreChart"' in html
@@ -154,3 +155,12 @@ def test_dashboard_static_includes_realtime_token_chart() -> None:
     assert "token_bucket_max" in javascript
     assert "secondarySeries" in javascript
     assert "max_score" in javascript
+    assert "function filteredSeries" in javascript
+    assert "FILTER_ALPHA = 0.08" in javascript
+    assert "filteredSeries(anteSeries)" in javascript
+    assert "filteredSeries(winSeries)" in javascript
+    assert "filteredSeries(rndSeries)" in javascript
+    assert "filteredSeries(maxScoreSeries)" in javascript
+    assert "secondaryFilteredSeries" in javascript
+    assert "EMA 滤波" in html
+    assert ".line-chart .filtered-line" in stylesheet
