@@ -21,8 +21,8 @@
 - Saved-state/Boss Practice: disabled
 - Curriculum: White through Gold, 90/10 current-to-earlier Stake replay after White
 - Runtime: NVIDIA RTX 5060 Ti 16 GB
-- Current snapshot: 120,000 / 300,000,000 decisions (update 3), White stage
-- Current throughput: about 2,600 decisions/sec after the one-time compilation update
+- Last recorded snapshot: 240,000 / 300,000,000 decisions (update 6), White stage
+- Current throughput: about 2,500-2,850 decisions/sec after the one-time compilation update
 - Active entity tokens: mean about 7.9, observed max 18; most states use the 12-token bucket
 - Historical v9 Release:
   `v9-dynamic-stage-checkpoints-20261211` contains all final checkpoints through Orange
