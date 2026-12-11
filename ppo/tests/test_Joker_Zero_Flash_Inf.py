@@ -9,6 +9,7 @@ import numpy as np
 import pytest
 import torch
 
+from prnt.checkpoint_compat import create_policy_from_checkpoint
 from prnt.env import (
     ACT_CASH_OUT,
     ACT_SELECT_BLIND,
@@ -125,6 +126,20 @@ def test_flash_policy_warm_start_rebases_only_value_heads() -> None:
     for name, initial in initial_critic.items():
         assert torch.equal(dict(inf.named_parameters())[name], initial)
     assert float(inf.value_bin_edges[-1]) == pytest.approx(32.0)
+
+
+def test_inf_checkpoint_is_supported_by_strict_evaluation_loader() -> None:
+    cfg = _small_flash_config(value_max=32.0)
+    model = JokerZeroFlashInfNet(cfg, dynamic_tokens=True)
+    checkpoint = {
+        "model": model.state_dict(),
+        "model_config": asdict(cfg),
+        "experiment_config": model.experiment_config,
+        "model_class": "JokerZeroFlashInfNet",
+    }
+    loaded = create_policy_from_checkpoint(checkpoint, cfg)
+    assert isinstance(loaded, JokerZeroFlashInfNet)
+    loaded.load_state_dict(checkpoint["model"], strict=True)
 
 
 def test_endless_reward_pays_depth_scaled_small_blind_clear() -> None:

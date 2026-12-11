@@ -7,6 +7,7 @@ from dataclasses import asdict
 from typing import Any
 
 from prnt.Joker_Zero_Flash.model import JokerZeroFlashNet
+from prnt.Joker_Zero_Flash_Inf.model import JokerZeroFlashInfNet
 from prnt.llm6_arch.model import LLMStableLoopNet
 from prnt.loop_model import LoopBalatroEntityNet, LoopConfig
 from prnt.model import BalatroEntityNet, ModelConfig
@@ -125,6 +126,27 @@ def create_policy_from_checkpoint(
             else {}
         )
         model = JokerZeroFlashNet(
+            model_config,
+            semantic_dim=int(semantic_relations.get("latent_dim", 8)),
+            dynamic_tokens=bool(
+                token_packing.get("enabled", False)
+                if isinstance(token_packing, dict)
+                else False
+            ),
+        )
+    elif model_class == "JokerZeroFlashInfNet":
+        semantic_relations = _require_mapping(
+            experiment,
+            "semantic_relations",
+            model_class,
+        )
+        observation_schema = experiment.get("observation_schema", {})
+        token_packing = (
+            observation_schema.get("token_packing", {})
+            if isinstance(observation_schema, dict)
+            else {}
+        )
+        model = JokerZeroFlashInfNet(
             model_config,
             semantic_dim=int(semantic_relations.get("latent_dim", 8)),
             dynamic_tokens=bool(

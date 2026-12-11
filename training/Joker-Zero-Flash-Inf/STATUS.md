@@ -15,6 +15,9 @@
 - Boss Practice: disabled.
 - Plateau decay: disabled.
 - Started: 2026-12-12 Asia/Shanghai.
-- Last checked: update `3`, global step `120,000`; mean Ante `8.97`, mean rounds `26.30`,
-  train win rate `80.46%`, historical maximum observed score `3,901,249`.
+- Last checked: update `18`, global step `720,000`; mean Ante `8.58`, mean rounds `25.18`,
+  train win rate `64.06%`, historical maximum observed score `3,901,249`.
 - Live dashboard: `http://localhost:62825` and `http://localhost:8772`.
+- Audit fix: the external checkpoint loader now recognizes `JokerZeroFlashInfNet`, and every
+  endless GameOver pays the configured terminal penalty, including runs that already cleared Ante
+  8. Training resumed automatically from step `560,000` / update `14`.

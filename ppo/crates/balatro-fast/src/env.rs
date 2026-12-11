@@ -1012,7 +1012,10 @@ impl SingleEnv {
                 if blind_cleared {
                     reward += endless_blind_reward(ante_before, was_boss, self.game.gs.win_ante);
                 }
-                if terminated && !won {
+                // Endless runs ultimately end in GameOver, including after the Ante-8 win. Pay
+                // the same terminal failure cost either way; persistent `won` only identifies
+                // that the Ante-8 milestone was previously cleared.
+                if terminated {
                     reward -= 0.10;
                 }
             }
