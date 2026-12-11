@@ -1,8 +1,8 @@
 # Training status
 
 - Run: `Six_Tranformer_Rep-v11-shared-20261211`
-- Started: pending clean restart with the 20M-stage schedule
-- State: previous 10M-stage run archived; new run starts from scratch
+- Started: 2026-12-11 11:25 Asia/Shanghai
+- State: active White stage, started from scratch with the 20M-stage schedule
 - Scope: all 15 standard decks, all 8 stakes, 300,000,000 decisions
 - Backbone: 6 physical Loop Transformer blocks, 10 effective block passes, 7,921,368 params
 - Observation schema: v11
@@ -21,7 +21,10 @@
 - Saved-state/Boss Practice: disabled
 - Curriculum: seven 20M stages through Orange (140M), then 160M Gold (300M total)
 - Runtime: NVIDIA RTX 5060 Ti 16 GB
-- Last recorded snapshot: previous schedule archived after 960,000 decisions
+- Last recorded snapshot: 120,000 / 300,000,000 decisions (update 3), White stage
+- Current throughput: about 2,800 decisions/sec after the one-time compilation update
+- Previous 10M-stage run: preserved at
+  `runs/Six_Tranformer_Rep-v11-10m-stage-budget-20261211`
 - Historical v9 Release:
   `v9-dynamic-stage-checkpoints-20261211` contains all final checkpoints through Orange
 - Repository-run configuration SHA-256:
