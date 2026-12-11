@@ -1,8 +1,8 @@
 # Training status
 
 - Run: `Six_Tranformer_Rep-v11-shared-20261211`
-- Started: pending clean restart after per-deck evaluation logging fix
-- State: previous run archived; new run starts from scratch
+- Started: 2026-12-11 11:59 Asia/Shanghai
+- State: active White stage with per-deck evaluation logging enabled
 - Scope: all 15 standard decks, all 8 stakes, 300,000,000 decisions
 - Backbone: 6 physical Loop Transformer blocks, 10 effective block passes, 7,921,368 params
 - Observation schema: v11
@@ -23,7 +23,8 @@
 - Saved-state/Boss Practice: disabled
 - Curriculum: seven 20M stages through Orange (140M), then 160M Gold (300M total)
 - Runtime: NVIDIA RTX 5060 Ti 16 GB
-- Last recorded snapshot: previous run archived after 1,600,000 decisions
+- Last recorded snapshot: 40,000 / 300,000,000 decisions (update 1), White stage
+- Current throughput: about 1,335 decisions/sec after the initial compilation update
 - Previous run: preserved at
   `runs/Six_Tranformer_Rep-v11-20m-warmup20-missing-deck-eval-20261211`
 - Previous 10-warmup run: preserved at
