@@ -267,6 +267,7 @@ def test_endless_reward_pays_depth_scaled_small_blind_clear() -> None:
             if bool(batch.action_mask[0, ACT_CASH_OUT]):
                 assert float(batch.rewards[0]) == pytest.approx(0.08)
                 assert float(batch.ep_rounds[0]) == 1.0
+                assert float(batch.ep_score[0]) > 0.0
                 assert not bool(batch.terminated[0])
                 cleared = True
                 break

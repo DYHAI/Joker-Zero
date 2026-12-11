@@ -294,6 +294,7 @@ class StepBatch:
     ep_won: np.ndarray  # (N,) bool
     ep_ante: np.ndarray  # (N,) float32
     ep_rounds: np.ndarray  # (N,) float32
+    ep_score: np.ndarray  # (N,) float32
 
 
 class FastBalatroVecEnv:
@@ -346,6 +347,7 @@ class FastBalatroVecEnv:
         self.ep_won = np.zeros((num_envs,), dtype=np.bool_)
         self.ep_ante = np.zeros((num_envs,), dtype=np.float32)
         self.ep_rounds = np.zeros((num_envs,), dtype=np.float32)
+        self.ep_score = np.zeros((num_envs,), dtype=np.float32)
 
         self._batch = StepBatch(
             global_feats=self.global_feats,
@@ -363,6 +365,7 @@ class FastBalatroVecEnv:
             ep_won=self.ep_won,
             ep_ante=self.ep_ante,
             ep_rounds=self.ep_rounds,
+            ep_score=self.ep_score,
         )
 
     def reset(
@@ -378,6 +381,7 @@ class FastBalatroVecEnv:
         self.ep_won.fill(False)
         self.ep_ante.fill(1.0)
         self.ep_rounds.fill(0.0)
+        self.ep_score.fill(0.0)
         self._env.reset_into(
             self.global_feats,
             self.tok_valid.view(np.uint8),
@@ -413,6 +417,7 @@ class FastBalatroVecEnv:
             self.ep_won.view(np.uint8),
             self.ep_ante,
             self.ep_rounds,
+            self.ep_score,
         )
         return self._batch
 

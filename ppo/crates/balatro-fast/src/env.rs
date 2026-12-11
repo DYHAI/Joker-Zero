@@ -71,6 +71,7 @@ pub struct StepResult {
     pub ep_won: bool,
     pub ep_ante: f32,
     pub ep_rounds: f32,
+    pub ep_score: f32,
 }
 
 #[inline]
@@ -1023,6 +1024,7 @@ impl SingleEnv {
         let truncated = !terminated && (refused || self.step_count >= self.max_steps);
         let ep_ante = self.game.gs.round_resets.ante as f32;
         let ep_rounds = self.blinds_cleared as f32;
+        let ep_score = self.game.gs.chips.max(0.0) as f32;
 
         if (terminated || truncated) && self.auto_reset {
             self.reset(None, None, None);
@@ -1037,6 +1039,7 @@ impl SingleEnv {
             ep_won: won,
             ep_ante,
             ep_rounds,
+            ep_score,
         }
     }
 }

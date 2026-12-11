@@ -172,6 +172,9 @@
     $("maxScoreValue").textContent = finite(training.max_score)
       ? fmtCompact(training.max_score)
       : "—";
+    $("finalScoreValue").textContent = finite(training.final_score)
+      ? fmtCompact(training.final_score)
+      : "—";
 
     if (finite(data.updated_at)) {
       const stamp = new Date(data.updated_at * 1000).toLocaleTimeString("zh-CN", {
@@ -691,6 +694,11 @@
       update: row.update,
       value: row.max_score,
     }));
+    const finalScoreSeries = rows.map((row) => ({
+      step: row.step,
+      update: row.update,
+      value: row.final_score,
+    }));
     const tokenSeries = rows.map((row) => ({
       step: row.step,
       update: row.update,
@@ -736,6 +744,15 @@
       title: "历史最高分数",
       color: "#7a5c9e",
       filteredSeries: filteredSeries(maxScoreSeries),
+      stageSpans,
+      minimumMax: 100,
+      yFormat: (value) => fmtCompact(value),
+      format: (value) => fmtNumber(Math.round(value)),
+    });
+    renderLineChart("finalScoreChart", finalScoreSeries, {
+      title: "平均终局分数",
+      color: "#b35f78",
+      filteredSeries: filteredSeries(finalScoreSeries),
       stageSpans,
       minimumMax: 100,
       yFormat: (value) => fmtCompact(value),

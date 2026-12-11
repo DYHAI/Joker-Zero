@@ -48,8 +48,8 @@ depth-scaled Boss multiplier.
 Each stage uses one zero-LR update followed by 20 linear warmup increments. Evaluation is also
 endless, over all 15 decks, and reports mean/max Ante plus cleared blinds. A resumable checkpoint is
 written every 250 PPO updates (`10M` decisions), in addition to each stage-final checkpoint.
-The live dashboard also records the highest public Blind score observed during training and plots
-the running record against global training steps.
+The live dashboard records both the average final Blind score of each completed training batch and
+the highest public Blind score observed during training, plotting each against global steps.
 
 In endless mode, `best.pt` is selected by mean final Ante first and Ante-8 win rate only as a
 tie-breaker. This keeps checkpoint selection aligned with the actual objective of reaching deeper

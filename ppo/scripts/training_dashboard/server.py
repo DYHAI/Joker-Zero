@@ -235,6 +235,7 @@ class TrainingReader:
                         "ante": finite_float(row.get("train_mean_ante")),
                         "win_rate": finite_float(row.get("train_win_rate")),
                         "rounds": finite_float(row.get("train_mean_rounds")),
+                        "final_score": finite_float(row.get("train_mean_final_score")),
                         "max_score_observed": finite_float(
                             row.get("train_max_score_observed")
                         ),
@@ -306,6 +307,7 @@ class TrainingReader:
                 "ante": finite_float(latest.get("train_mean_ante")),
                 "win_rate": finite_float(latest.get("train_win_rate")),
                 "rounds": finite_float(latest.get("train_mean_rounds")),
+                "final_score": finite_float(latest.get("train_mean_final_score")),
                 "max_score": running_max_score,
                 "kl": finite_float(latest.get("approx_kl")),
                 "token_active_mean": finite_float(latest.get("token_active_mean")),

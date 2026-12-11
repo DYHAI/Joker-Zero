@@ -57,9 +57,9 @@ Every stage begins with a zero-LR PPO update and then rises linearly through 20 
 Endless DEV-500 evaluation covers all 15 decks. Stage checkpoints are written every 250 updates
 (`10M` decisions), plus the stage-final checkpoint.
 
-The live dashboard records the highest public Blind score observed in the training trajectory and
-plots the running record against cumulative global steps, alongside Ante, win rate, rounds, and
-dynamic Token-bucket telemetry.
+The live dashboard records both the average final Blind score of completed training episodes and
+the highest public Blind score observed in the training trajectory. It plots both against
+cumulative global steps alongside Ante, win rate, rounds, and dynamic Token-bucket telemetry.
 
 Endless `best.pt` selection prioritizes mean final Ante and uses Ante-8 win rate only as a
 tie-breaker. Post-Ante-8 GameOvers are recorded as terminal failures even though the persistent

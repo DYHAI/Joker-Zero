@@ -420,6 +420,7 @@ impl FastVecEnv {
         ep_won_buf: PyBuffer<u8>,
         ep_ante_buf: PyBuffer<f32>,
         ep_rounds_buf: PyBuffer<f32>,
+        ep_score_buf: PyBuffer<f32>,
     ) -> PyResult<()> {
         let n = self.num_envs;
 
@@ -461,6 +462,8 @@ impl FastVecEnv {
         let p_ante = SendPtr(unsafe { buf_as_mut_slice(&ep_ante_buf, n, "ep_ante") }?.as_mut_ptr());
         let p_rounds =
             SendPtr(unsafe { buf_as_mut_slice(&ep_rounds_buf, n, "ep_rounds") }?.as_mut_ptr());
+        let p_score =
+            SendPtr(unsafe { buf_as_mut_slice(&ep_score_buf, n, "ep_score") }?.as_mut_ptr());
 
         py.allow_threads(|| {
             self.pool.install(|| {
@@ -511,6 +514,7 @@ impl FastVecEnv {
                         *p_won.add(i) = u8::from(res.ep_won);
                         *p_ante.add(i) = res.ep_ante;
                         *p_rounds.add(i) = res.ep_rounds;
+                        *p_score.add(i) = res.ep_score;
                     });
             });
         });

@@ -917,6 +917,7 @@ def train(
             ep_wins: list[float] = []
             ep_antes: list[float] = []
             ep_rounds: list[float] = []
+            ep_scores: list[float] = []
             practice_wins: list[float] = []
             loop_metric_sums: dict[str, float] = {}
             loop_metric_count = 0
@@ -1052,6 +1053,7 @@ def train(
                                 ep_wins.append(float(won_i))
                                 ep_antes.append(float(batch.ep_ante[i]))
                                 ep_rounds.append(float(batch.ep_rounds[i]))
+                                ep_scores.append(float(batch.ep_score[i]))
                                 ante_i = max(1, int(current_ante[i]))
                                 # Blind slot remains public in global_feats[11:14].
                                 pre_g = buf.global_feats[t, i].numpy()
@@ -1080,6 +1082,7 @@ def train(
                                         "game_over": failed_i,
                                         "ante": float(batch.ep_ante[i]),
                                         "rounds": float(batch.ep_rounds[i]),
+                                        "final_score": float(batch.ep_score[i]),
                                         "raw_return": float(episode_raw_reward[i]),
                                         "tactical_return": float(episode_tactical_reward[i]),
                                         "macro_return": float(episode_macro_reward[i]),
@@ -1309,6 +1312,7 @@ def train(
                 "train_win_rate": float(np.mean(ep_wins)) if ep_wins else 0.0,
                 "train_mean_ante": float(np.mean(ep_antes)) if ep_antes else 0.0,
                 "train_mean_rounds": float(np.mean(ep_rounds)) if ep_rounds else 0.0,
+                "train_mean_final_score": float(np.mean(ep_scores)) if ep_scores else 0.0,
                 "train_max_score_observed": float(max_score_observed),
                 "lr_muon": float(opt_muon.param_groups[0]["lr"]),
                 "lr_adam": float(opt_adam.param_groups[0]["lr"]),
