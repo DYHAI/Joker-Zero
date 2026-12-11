@@ -157,8 +157,8 @@ ZH_TRANSLATIONS = {
     "PRNT LR decay: Muon 1e-3→1.25e-4 / AdamW 5e-4→6.25e-5": (
         "PRNT 学习率衰减：Muon 1e-3→1.25e-4 / AdamW 5e-4→6.25e-5"
     ),
-    "stage reset warmup: 0→10→…→90→100%": (
-        "阶段重置 warmup：0→10→…→90→100%"
+    "stage reset warmup: 0→5→…→95→100%": (
+        "阶段重置 warmup：0→5→…→95→100%"
     ),
     "PPO: 2 epochs · minibatch 8192 · shared pool · per-bucket microbatch 896→80": (
         "PPO：2 个 epoch · minibatch 8192 · 共享池 · 按桶 microbatch 896→80"
@@ -672,7 +672,7 @@ def main() -> None:
         ("AdamW  ·  embeddings, norms, FiLM,", 1.98),
         ("semantic projections, attention priors, policy/value heads", 1.80),
         ("PRNT LR decay: Muon 1e-3→1.25e-4 / AdamW 5e-4→6.25e-5", 1.62),
-        ("stage reset warmup: 0→10→…→90→100%", 1.44),
+        ("stage reset warmup: 0→5→…→95→100%", 1.44),
     ]:
         label(ax, 0.72, y, text, size=7.8, color=INK)
     label(

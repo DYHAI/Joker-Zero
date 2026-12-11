@@ -30,7 +30,7 @@ White-Orange.
 
 The production optimizer uses PRNT's decaying Muon/Adam schedule:
 `1e-3/5e-4` in White down to `1.25e-4/6.25e-5` in Purple-Gold. Every stage starts with one zero-LR
-update and then ramps through 10/20/30/40/50/60/70/80/90/100% of its target rate.
+update and then ramps through 5/10/.../90/95/100% of its target rate.
 Saved-state late-Ante replay and Boss Practice are disabled.
 
 Fresh-machine requirements are Python 3.12, Rust 1.88+, `uv`, a C/C++ linker, network access for
@@ -43,7 +43,7 @@ before the transformer. Inventory actions use a shared action-type by global-tok
 microbatch schedule is `896,896,896,896,896,768,640,512,512,448,256,160,112,80` in matching
 bucket order.
 
-Every stage, including White, uses a zero-LR update followed by a ten-increment linear warmup to
+Every stage, including White, uses a zero-LR update followed by a twenty-increment linear warmup to
 the stage's configured Muon/Adam rate. A same-stage resume preserves warmup progress; a new stage
 resets it.
 

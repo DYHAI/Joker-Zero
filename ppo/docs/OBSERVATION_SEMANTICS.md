@@ -145,13 +145,17 @@ The following `player_view` groups are represented:
 - active Blind behavior, three Blind choices, skip Tags, and Orbital hand targets;
 - last score, and a summary of the last play trace.
 
+Scoring trace recording is explicitly enabled on fresh, reset and restored environments, so the
+last-play presence, played/scoring/event counts and starting level are populated rather than
+remaining zero. The trace lives beside the run and does not alter snapshots, actions or rewards.
+
 The following are deliberate exclusions:
 
 - opaque keyed card IDs, which are UI tracking handles rather than gameplay attributes;
 - hidden draw-pile order, RNG streams, and future shop/pack contents;
 - face-down rank, suit, center, stickers, and ability contents;
 - per-event scoring animation detail; its future-relevant result is represented by the complete
-  last-score summary plus last-play counts and level;
+  last-score summary plus the recorded last-play counts and level;
 - the transient Play animation area, which must resolve before an action-boundary observation.
 
 These exclusions are covered by hidden-state resampling tests that require byte-identical inputs.

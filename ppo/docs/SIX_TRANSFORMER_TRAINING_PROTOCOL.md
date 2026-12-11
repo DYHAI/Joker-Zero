@@ -60,8 +60,8 @@ The curriculum refuses incompatible or pre-audit checkpoints through model/schem
 
 Learning rates follow PRNT's decaying schedule. Entropy is `0.003 / 0.004` on White and Red, then
 anneals. Every stage begins at zero LR and rises linearly through
-`10%, 20%, 30%, 40%, 50%, 60%, 70%, 80%, 90%, 100%` over ten nominal warmup increments. At 40K
-decisions per update this is 400K decisions. A same-stage
+`5%, 10%, ..., 90%, 95%, 100%` over twenty nominal warmup increments. At 40K decisions per
+update this is 800K decisions. A same-stage
 resume preserves the warmup counter; a new stage resets it to zero.
 
 ## Curriculum

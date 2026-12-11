@@ -148,7 +148,7 @@ impl SingleEnv {
         let back = back_keys[env_idx % back_keys.len()];
         let stake = stakes[env_idx % stakes.len()];
         let seed = random_balatro_seed(&mut rng_state);
-        let game = Game::new_run(&RunSpec {
+        let mut game = Game::new_run(&RunSpec {
             back,
             stake,
             seed,
@@ -156,6 +156,9 @@ impl SingleEnv {
         })
         .expect("valid RunSpec");
         let scratch = game.clone();
+        // Public player_view includes the last hand's scoring trace. Record it beside the run;
+        // the trace does not affect snapshots, masks, rewards, or state transitions.
+        game.set_record_scoring(true);
 
         let mut env = SingleEnv {
             game,
@@ -224,6 +227,7 @@ impl SingleEnv {
             challenge: None,
         })
         .expect("valid RunSpec");
+        self.game.set_record_scoring(true);
         self.step_count = 0;
         self.pending_target = None;
         self.blinds_cleared = 0;
@@ -249,6 +253,7 @@ impl SingleEnv {
             resample_hidden_state(&mut restored, seed_u64);
         }
         self.game = restored;
+        self.game.set_record_scoring(true);
         self.step_count = 0;
         self.pending_target = None;
         self.blinds_cleared = 0;

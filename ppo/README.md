@@ -114,10 +114,10 @@ separately on fixed DEV-500 seeds.
 Every new stage starts with a zero-LR PPO update and then ramps linearly to its scheduled LR:
 
 ```text
-stage transition -> 0% -> 10% -> 20% -> 30% -> 40% -> 50% -> 60% -> 70% -> 80% -> 90% -> 100%
+stage transition -> 0% -> 5% -> 10% -> ... -> 90% -> 95% -> 100%
 ```
 
-This is one zero-rate update plus ten nominal warmup increments, or 400K decisions at 40K
+This is one zero-rate update plus twenty nominal warmup increments, or 800K decisions at 40K
 decisions/update. Resuming an interrupted stage preserves `warmup_updates_done`; crossing a
 stage boundary resets it to zero. The optimizer state is retained, so the warmup smooths
 re-engagement without discarding accumulated momentum.
@@ -239,10 +239,10 @@ Stake；阶段开始时只恢复上一阶段的 `latest.pt`，不会从更早实
 每次进入新阶段，学习率先归零，然后线性上升：
 
 ```text
-阶段切换 -> 0% -> 10% -> 20% -> 30% -> 40% -> 50% -> 60% -> 70% -> 80% -> 90% -> 100%
+阶段切换 -> 0% -> 5% -> 10% -> ... -> 90% -> 95% -> 100%
 ```
 
-即 1 个零学习率 update，加上 10 个增量 update；在每 update 40,000 决策下共 warmup 40 万决策。
+即 1 个零学习率 update，加上 20 个增量 update；在每 update 40,000 决策下共 warmup 80 万决策。
 同一阶段断点续训会保留已完成 warmup 进度；切换阶段则重新从零开始。优化器动量不会重置，
 因此既保持策略连续，又避免突然用目标学习率冲击新 Stake 数据。
 

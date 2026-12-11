@@ -118,8 +118,8 @@ finishes at 300M.
 ### Stage LR warmup
 
 Every new stage starts at zero LR, then uses
-`0 → 10% → 20% → 30% → 40% → 50% → 60% → 70% → 80% → 90% → 100%` of its scheduled
-Muon/Adam rates. This is one zero-rate update plus ten nominal warmup increments, or 400K
+`0 → 5% → 10% → ... → 90% → 95% → 100%` of its scheduled
+Muon/Adam rates. This is one zero-rate update plus twenty nominal warmup increments, or 800K
 decisions at 40K decisions/update. The optimizer state is retained. A same-stage resume preserves
 the warmup counter; crossing a stage boundary resets it.
 
@@ -171,7 +171,7 @@ the warmup counter; crossing a stage boundary resets it.
    saved atomically and fsynced.
 8. **Stage progression:** each stage resumes from the immediately preceding stage's `latest.pt`
    and trains to its global step boundary. Every new stage uses a zero-LR update followed by a
-   ten-step linear ramp to its scheduled rate; same-stage resumes preserve warmup progress. Gold uses a reset
+   twenty-step linear ramp to its scheduled rate; same-stage resumes preserve warmup progress. Gold uses a reset
    sampler of 90% Gold and 10% uniformly replayed earlier stakes.
 
 The currently active formal run is `Six_Tranformer_Rep-v11-shared-20261211`. Its exact generated
@@ -319,8 +319,8 @@ v11 共享实体池与动态 microbatch 研究见
 ### 阶段学习率 warmup
 
 每次进入新阶段，学习率先归零，再按目标 Muon/Adam 学习率的
-`0 → 10% → 20% → 30% → 40% → 50% → 60% → 70% → 80% → 90% → 100%` 线性上升。
-即 1 个零学习率 update 加 10 个增量 update；每 update 40,000 决策时共 40 万决策。
+`0 → 5% → 10% → ... → 90% → 95% → 100%` 线性上升。
+即 1 个零学习率 update 加 20 个增量 update；每 update 40,000 决策时共 80 万决策。
 优化器状态保留；同阶段续训保留 warmup 进度，切换阶段
 则重新归零。
 
@@ -367,7 +367,7 @@ v11 共享实体池与动态 microbatch 研究见
 7. **Checkpoint：** 原子保存并 fsync policy、EMA、两个 optimizer state、global step、
    update index、评估状态、LR scale、model config、observation schema、action schema 和课程元数据。
 8. **阶段切换：** 每个阶段只从上一阶段 `latest.pt` 继续，并训练到自己的全局 step 边界。
-   每次切换先执行 1 个零学习率 update，再用 10 个增量线性升至该阶段目标学习率；同阶段续训
+   每次切换先执行 1 个零学习率 update，再用 20 个增量线性升至该阶段目标学习率；同阶段续训
    保留 warmup 进度。Gold reset 采样为 90% Gold + 10% 均匀重放的早期 Stake。
 
 当前正式运行名为 `Six_Tranformer_Rep-v11-shared-20261211`。完整生成配置已提交到

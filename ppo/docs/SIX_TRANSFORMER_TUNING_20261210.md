@@ -192,6 +192,6 @@ All production minibatches keep the measured per-bucket microbatch table. The fi
 cover a mixed-bucket PPO minibatch, maximum-token execution, real train/save/strict-load/evaluate,
 and a stage transition that resets LR warmup to zero.
 
-The final curriculum warms every stage from zero LR. Update 1 uses 0%, then the next ten updates
-rise through 10% to 100% of that stage's target LR. This is 400K decisions per stage at 40K
+The final curriculum warms every stage from zero LR. Update 1 uses 0%, then the next twenty
+updates rise through 5% to 100% of that stage's target LR. This is 800K decisions per stage at 40K
 decisions/update.

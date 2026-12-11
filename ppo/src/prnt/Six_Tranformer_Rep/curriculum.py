@@ -140,9 +140,9 @@ def stage_config(stage: int, run_dir: Path, *, seed: int) -> TrainConfig:
         lr_muon=lr_muon,
         lr_adam=lr_adam,
         # Every stage begins with a zero-LR update, then rises linearly to its target LR over
-        # ten nominal warmup increments (0, 10%, ..., 90%, then 100%). At 40K decisions per
-        # PPO update this spends 400K decisions warming up before the first full-rate update.
-        lr_warmup_updates=10,
+        # twenty nominal warmup increments (0, 5%, ..., 95%, then 100%). At 40K decisions per
+        # PPO update this spends 800K decisions warming up before the first full-rate update.
+        lr_warmup_updates=20,
         ema_decay=0.995,
         run_dir=str(run_dir),
         log_every=1,

@@ -34,6 +34,7 @@ from prnt.env import (
     KIND_PACK_CARD,
     KIND_SHOP_CARD,
     KIND_VOUCHER,
+    LAST_PLAY_SUMMARY_FEATURE_START,
     MAX_TOKENS,
     NUM_BLINDS,
     NUM_DECK_TOKENS,
@@ -513,6 +514,31 @@ def test_blind_select_triplet_is_public_and_normalized() -> None:
     assert np.all((tags >= 0.0) & (tags <= 1.0))
     assert np.all((orbital_hands >= 0.0) & (orbital_hands <= 1.0))
     assert np.all(np.isfinite(batch.global_feats[0, 312:327]))
+
+
+def test_last_play_summary_is_recorded_after_a_real_hand() -> None:
+    env = FastBalatroVecEnv(num_envs=1, num_threads=1, seed=17)
+    batch = env.reset(seeds=[DEV_500[0]])
+    select_blind = int(np.flatnonzero(batch.action_mask[0])[0])
+    batch = env.step(np.array([select_blind], dtype=np.int64))
+    play_ids = (
+        np.flatnonzero(
+            batch.action_mask[
+                0,
+                env_constants.ACT_PLAY_START : env_constants.ACT_DISCARD_START,
+            ]
+        )
+        + env_constants.ACT_PLAY_START
+    )
+    assert play_ids.size > 0
+    batch = env.step(np.array([int(play_ids[0])], dtype=np.int64))
+
+    summary = batch.global_feats[
+        0,
+        LAST_PLAY_SUMMARY_FEATURE_START : LAST_PLAY_SUMMARY_FEATURE_START + 5,
+    ]
+    assert summary[0] == 1.0
+    assert np.all(summary[1:] > 0.0)
 
 
 def test_unseen_rank_suit_multiset_is_encoded() -> None:

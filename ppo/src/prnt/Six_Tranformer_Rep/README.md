@@ -70,8 +70,8 @@ Production-shape tuning methodology and measured alternatives are recorded in
 The first seven stages each add 20M decisions (140M total), and Gold adds 160M to finish at 300M.
 Each stage starts from the preceding stage's clean `latest.pt`; stage one starts at step zero.
 Every stage also starts with a zero-LR optimizer update and then linearly reaches its stage LR
-after ten nominal warmup increments (`0, 10, ..., 90, then 100%`). At 40K decisions per update,
-the warmup covers 400K decisions. Resuming an interrupted stage preserves its warmup position;
+after twenty nominal warmup increments (`0, 5, ..., 95, then 100%`). At 40K decisions per update,
+the warmup covers 800K decisions. Resuming an interrupted stage preserves its warmup position;
 entering a different stage resets it.
 
 ## Diagnostics

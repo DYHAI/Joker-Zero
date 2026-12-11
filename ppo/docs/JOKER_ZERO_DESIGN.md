@@ -159,6 +159,6 @@ The final v11 verification measured compiled PPO paths from about 8,510 states/s
 bucket to about 937 states/s on the 116-token bucket. Peak reserved memory was 8.7 GiB for
 microbatch 512 at 116 tokens and 3.1 GiB for microbatch 80 at the 256-token worst case.
 
-Every curriculum stage now performs a zero-LR update followed by a ten-step linear warmup to
+Every curriculum stage now performs a zero-LR update followed by a twenty-step linear warmup to
 that stage's scheduled learning rate. Stage resumes preserve the remaining warmup; crossing a
 stage boundary resets it.

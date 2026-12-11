@@ -668,7 +668,7 @@ def test_curriculum_budget_and_checkpoint_loader(tmp_path: Path) -> None:
         assert cfg.eval_all_decks
         assert cfg.boss_practice_prob == 0.0
         assert cfg.lr_plateau_patience == 0
-        assert cfg.lr_warmup_updates == 10
+        assert cfg.lr_warmup_updates == 20
         expected_lr = PRNT_LR_SCHEDULE[stage - 1]
         assert (cfg.lr_muon, cfg.lr_adam) == expected_lr
         assert cfg.stakes == stake_mixed_stakes(stage)
