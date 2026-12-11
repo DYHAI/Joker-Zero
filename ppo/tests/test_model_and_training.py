@@ -2,6 +2,7 @@
 
 from __future__ import annotations
 
+import json
 from dataclasses import replace
 from pathlib import Path
 
@@ -10,11 +11,11 @@ import torch
 import torch.nn.functional as F
 
 from prnt.env import (
+    ACT_ENTITY_ACTION_START,
     ACTION_DIM,
-    MAX_HAND_TOKENS,
-    MAX_JOKER_TOKENS,
-    TOK_HAND_START,
-    TOK_JOKER_START,
+    KIND_HAND,
+    MAX_TOKENS,
+    NUM_ENTITY_ACTION_TYPES,
     FastBalatroVecEnv,
 )
 from prnt.evaluate import evaluate_model
@@ -25,8 +26,10 @@ from prnt.ppo import (
     compute_two_timescale_gae,
 )
 from prnt.train import (
+    RolloutBuffer,
     TrainConfig,
     _token_bucket_microbatches,
+    ppo_update,
     train,
     validate_train_config,
 )
@@ -42,6 +45,71 @@ def test_train_config_validation_rejects_inconsistent_schedules() -> None:
         validate_train_config(replace(TrainConfig(), back_keys=("b_unknown",)))
     with pytest.raises(ValueError, match="one entry per token length bucket"):
         validate_train_config(replace(TrainConfig(), microbatch_sizes_by_token_bucket=(128,)))
+    with pytest.raises(ValueError, match="lr_warmup_updates"):
+        validate_train_config(replace(TrainConfig(), lr_warmup_updates=-1))
+
+
+def test_entity_action_logits_use_action_major_rust_layout() -> None:
+    token_major = torch.arange(2 * 3 * 4, dtype=torch.float32).reshape(2, 3, 4)
+    flattened = BalatroEntityNet._flatten_entity_action_logits(token_major)
+    assert flattened.shape == (2, 12)
+    for batch in range(2):
+        for action_type in range(4):
+            for token_index in range(3):
+                assert (
+                    flattened[batch, action_type * 3 + token_index]
+                    == token_major[batch, token_index, action_type]
+                )
+
+
+def test_entity_action_head_is_wired_to_rust_action_ids() -> None:
+    class MarkerHead(torch.nn.Module):
+        def forward(self, values: torch.Tensor) -> torch.Tensor:
+            tokens = values.shape[1]
+            token_ids = torch.arange(tokens, device=values.device).view(1, tokens, 1)
+            action_ids = torch.arange(
+                NUM_ENTITY_ACTION_TYPES,
+                device=values.device,
+            ).view(1, 1, -1)
+            return (token_ids * NUM_ENTITY_ACTION_TYPES + action_ids).expand(
+                values.shape[0],
+                -1,
+                -1,
+            )
+
+    model = BalatroEntityNet(
+        ModelConfig(d_model=64, n_layers=1, n_heads=4, d_ff=128, d_subset=32)
+    ).eval()
+    env = FastBalatroVecEnv(num_envs=2, num_threads=1, seed=3)
+    batch = env.reset()
+    model.entity_action_head = MarkerHead()
+    with torch.no_grad():
+        cls, ent = model.encode(
+            torch.from_numpy(batch.global_feats),
+            torch.from_numpy(batch.tok_valid),
+            torch.from_numpy(batch.tok_kind),
+            torch.from_numpy(batch.tok_center),
+            torch.from_numpy(batch.tok_slot),
+            torch.from_numpy(batch.tok_feats),
+        )
+        logits, _, _, _, _ = model._apply_heads(
+            cls,
+            ent,
+            torch.from_numpy(batch.tok_valid),
+            torch.from_numpy(batch.tok_kind),
+            torch.from_numpy(batch.play_previews),
+            torch.ones((2, ACTION_DIM), dtype=torch.bool),
+        )
+    entity_logits = logits[
+        :,
+        ACT_ENTITY_ACTION_START : ACT_ENTITY_ACTION_START
+        + NUM_ENTITY_ACTION_TYPES * MAX_TOKENS,
+    ]
+    expected = (
+        torch.arange(MAX_TOKENS).view(MAX_TOKENS, 1) * NUM_ENTITY_ACTION_TYPES
+        + torch.arange(NUM_ENTITY_ACTION_TYPES).view(1, NUM_ENTITY_ACTION_TYPES)
+    ).transpose(0, 1).float()
+    assert torch.equal(entity_logits, expected.unsqueeze(0).expand(2, -1, -1).reshape(2, -1))
 
 
 def test_token_bucket_microbatches_group_before_slicing() -> None:
@@ -50,6 +118,54 @@ def test_token_bucket_microbatches_group_before_slicing() -> None:
     sizes = (2, 1, 2) + (8,) * 11
     chunks = _token_bucket_microbatches(indices, buckets, sizes)
     assert [chunk.tolist() for chunk in chunks] == [[0, 2], [5], [1], [4], [3]]
+
+
+def test_ppo_update_handles_mixed_dynamic_buckets() -> None:
+    device = torch.device("cpu")
+    model = BalatroEntityNet(
+        ModelConfig(d_model=32, n_layers=1, n_heads=4, d_ff=64, d_subset=16)
+    )
+    opt_muon, opt_adam = build_muon_adamw_optimizers(
+        model,
+        lr_muon=1e-4,
+        lr_adam=1e-4,
+    )
+    ema = ModelEMA(model, decay=0.99)
+    lengths = (11, 15, 23, 47, 95, 127)
+    buf = RolloutBuffer(1, len(lengths), pin_memory=False)
+    buf.global_feats[0, :, 0] = 1.0
+    for env_index, active in enumerate(lengths):
+        buf.tok_valid[0, env_index, :active] = True
+        buf.tok_kind[0, env_index, :active] = KIND_HAND
+        buf.tok_center[0, env_index, :active] = 1
+        buf.tok_slot[0, env_index, :active] = torch.arange(active)
+        buf.action_mask[0, env_index, 0] = True
+
+    cfg = TrainConfig(
+        minibatch_size=len(lengths),
+        microbatch_size=6,
+        microbatch_sizes_by_token_bucket=(1,) * 14,
+        ppo_epochs=1,
+        target_kl=0.0,
+        d_model=32,
+        n_layers=1,
+        n_heads=4,
+        d_ff=64,
+        d_subset=16,
+    )
+    stats = ppo_update(
+        model,
+        opt_muon,
+        opt_adam,
+        ema,
+        buf,
+        torch.zeros((1, len(lengths))),
+        torch.zeros((1, len(lengths))),
+        cfg,
+        device,
+    )
+    assert stats["microbatch_effective_min"] == 1
+    assert stats["microbatch_effective_mean"] == 1
 
 
 def test_two_timescale_smdp_gae_skips_in_blind_decay() -> None:
@@ -153,18 +269,6 @@ def test_entity_net_forward_masking_and_muon_split() -> None:
     device = torch.device("cuda" if torch.cuda.is_available() else "cpu")
     cfg = ModelConfig(d_model=64, n_layers=2, n_heads=4, d_ff=128, d_subset=32)
     model = BalatroEntityNet(cfg).to(device)
-    with torch.no_grad():
-        model.hand_rel_bias.fill_(0.25)
-        model.joker_rel_bias.fill_(0.5)
-    structural_bias = model._build_structural_bias(device, torch.float32)
-    hand_start = 1 + TOK_HAND_START
-    hand_stop = hand_start + MAX_HAND_TOKENS
-    joker_start = 1 + TOK_JOKER_START
-    joker_stop = joker_start + MAX_JOKER_TOKENS
-    assert bool((structural_bias[:, :, hand_start:hand_stop, hand_start:hand_stop] == 0.25).all())
-    assert bool(
-        (structural_bias[:, :, joker_start:joker_stop, joker_start:joker_stop] == 0.5).all()
-    )
 
     env = FastBalatroVecEnv(num_envs=4, num_threads=2, seed=0)
     batch = env.reset()
@@ -189,9 +293,6 @@ def test_entity_net_forward_masking_and_muon_split() -> None:
     assert abs(float(v_tac.mean().item())) < 0.05
     assert abs(float(v_mac.mean().item())) < 0.05
 
-    # Verify conservative negative prior on free-move heads (still trainable with non-zero prob).
-    assert float(model.swap_joker_head[-1].bias.item()) == -2.0
-    assert float(model.swap_hand_head[-1].bias.item()) == -2.0
     assert torch.allclose(model.meta_head[-1].bias[7:9], torch.full((2,), -2.0, device=device))
 
     probs = F.softmax(logits, dim=-1)
@@ -303,6 +404,52 @@ def test_smoke_train_and_evaluate(tmp_path: Path) -> None:
     ev = evaluate_model(model, split="DEV-500", limit=8, batch_envs=8, num_threads=2, device=device)
     assert ev.n_seeds == 8
     assert ev.mean_ante >= 1.0
+
+
+def test_stage_lr_warmup_is_linear_and_recorded(tmp_path: Path) -> None:
+    cfg = TrainConfig(
+        num_envs=4,
+        num_threads=1,
+        rollout_steps=8,
+        total_steps=128,
+        minibatch_size=16,
+        microbatch_size=8,
+        ppo_epochs=1,
+        d_model=32,
+        n_layers=1,
+        n_heads=4,
+        d_ff=64,
+        d_subset=16,
+        lr_muon=1e-3,
+        lr_adam=5e-4,
+        lr_warmup_updates=2,
+        run_dir=str(tmp_path / "warmup"),
+        eval_every=0,
+        save_every=1,
+        log_every=1,
+    )
+    train(cfg)
+    rows = [
+        json.loads(line)
+        for line in (tmp_path / "warmup" / "metrics.jsonl").read_text().splitlines()
+    ]
+    assert rows[0]["lr_muon"] == 0.0
+    assert rows[0]["lr_adam"] == 0.0
+    assert rows[0]["lr_warmup_fraction"] == 0.0
+    assert rows[0]["lr_warmup_updates_done"] == 1.0
+    assert rows[1]["lr_muon"] == pytest.approx(5e-4)
+    assert rows[1]["lr_adam"] == pytest.approx(2.5e-4)
+    assert rows[1]["lr_warmup_fraction"] == pytest.approx(0.5)
+    assert rows[1]["lr_warmup_updates_done"] == 2.0
+    assert rows[2]["lr_muon"] == pytest.approx(1e-3)
+    assert rows[2]["lr_adam"] == pytest.approx(5e-4)
+    assert rows[2]["lr_warmup_fraction"] == 1.0
+    checkpoint = torch.load(
+        tmp_path / "warmup" / "latest.pt",
+        map_location="cpu",
+        weights_only=False,
+    )
+    assert checkpoint["warmup_updates_done"] == 2
 
 
 def test_fixed_lr_resume_ignores_saved_plateau_scale(tmp_path: Path) -> None:

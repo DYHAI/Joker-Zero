@@ -3,7 +3,7 @@
 The checked-in `curriculum_config.json` is the exact configuration generated for:
 
 ```text
-runs/Six_Tranformer_Rep-v10-dynamic-20261211
+../training/runs/Six_Tranformer_Rep-v11-shared-20261211
 ```
 
 It records all eight stages, stake mixtures, deck lists, seeds, learning rates, entropy
@@ -27,17 +27,23 @@ Stake plus 10% uniformly replayed earlier stakes. Gold therefore uses 90% Gold p
 White-Orange.
 
 The production optimizer uses PRNT's decaying Muon/Adam schedule:
-`1e-3/5e-4` in White down to `1.25e-4/6.25e-5` in Purple-Gold.
+`1e-3/5e-4` in White down to `1.25e-4/6.25e-5` in Purple-Gold. Every stage starts with one zero-LR
+update and then ramps through 10/20/30/40/50/60/70/80/90/100% of its target rate.
 Saved-state late-Ante replay and Boss Practice are disabled.
 
 Fresh-machine requirements are Python 3.12, Rust 1.88+, `uv`, a C/C++ linker, network access for
 the first dependency build, about 30 GB free disk, at least 32 GB RAM, and a 16 GB NVIDIA GPU for
-the measured v10 microbatch schedule.
+the measured v11 microbatch schedule. The 255-slot entity pool is shared dynamically; Hand,
+Joker, Consumable, Shop, Voucher, Booster, and Pack are not preallocated into fixed slices.
 
 Active entities are compacted into `12/16/24/32/48/64/80/96/116/128/160/192/224/256` buckets
 before the transformer. Inventory actions use a shared action-type by global-token pointer. The
 microbatch schedule is `896,896,896,896,896,768,640,512,512,448,256,160,112,80` in matching
 bucket order.
+
+Every stage, including White, uses a zero-LR update followed by a ten-increment linear warmup to
+the stage's configured Muon/Adam rate. A same-stage resume preserves warmup progress; a new stage
+resets it.
 
 The live training directory is excluded from Git. It contains `latest.pt`, `best.pt`,
 optimizer/EMA state, metrics, diagnostics, and stage manifests.
@@ -47,4 +53,4 @@ GitHub Releases. File names, steps, checksums, evaluation commands, and resume s
 documented in [`CHECKPOINTS.md`](CHECKPOINTS.md).
 
 The v9 Release remains the historical publication through the Orange 70M checkpoint. The active
-v10 run is a new schema and must not resume from v9 weights.
+v11 run is a new schema and must not resume from v9 or v10 weights.

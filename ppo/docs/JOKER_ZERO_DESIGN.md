@@ -30,12 +30,12 @@ parameterized layers.
 ## 2. A substantially larger public observation
 
 The first 272 global values retain the PRNT/AlphaDefect-compatible core. Joker-Zero extends the
-contract to 1,315 values:
+contract to 2,284 values:
 
 - 272 legacy-compatible global values;
-- 115 appended public context values;
-- a 128-record x 7-feature complete public deck-view set;
-- 32 ordered held-Tag records.
+- 163 appended public context values;
+- a 255-record x 7-feature complete public deck-view set;
+- 64 ordered held-Tag records.
 
 The appended context includes:
 
@@ -45,13 +45,17 @@ The appended context includes:
 - the complete remaining rank x suit multiset;
 - draw-pile and discard-pile sizes;
 - Boss-trigger, prepped, subtraction, multiplier, and dollar effects.
+- challenge, win state, total hands played, bankruptcy line, and hand visibility;
+- cumulative consumable usage, including the Tarot counter used by Fortune Teller;
+- last-play count and level summary.
 
 ### Entity observations
 
-Joker-Zero uses a 255-slot v10 capacity rather than 54 and 46 dynamic card features rather than 32.
-The capacity covers 48 hand cards plus the complete worst case of one shop Voucher and 32 held
-Voucher Tags. Active slots are compacted into fixed execution buckets before the transformer
-trunk and scattered back to their original slots before action heads.
+Joker-Zero uses one shared 255-slot v11 capacity and 88 dynamic card features. Active entities
+are compacted into fixed execution buckets before the transformer trunk and scattered back to
+their original runtime positions before action heads. Rust action masks and the live BalatroBot
+filter derive every local index from the actual current area size, with no inherited shop,
+Voucher, Booster, or Pack cap.
 
 Important dynamic card fields that are explicit in Joker-Zero include:
 
@@ -127,9 +131,9 @@ Joker-Zero adds or hardens:
 - capacity assertions instead of silent slot truncation;
 - a shared Rust source of truth for action and token offsets;
 - live/replay evaluators using the same strict checkpoint loader as training;
-- 33 Voucher slots, 48 hand slots, 126 consumable slots, and a 3,451-action space backed by a
-  shared action-type by global-token pointer;
-- active-token bucket shapes `12/16/24/32/48/64/80/96/116` with fixed-slot scatter;
+- a 4,090-action space backed by an action-type by runtime-token pointer;
+- active-token bucket shapes
+  `12/16/24/32/48/64/80/96/116/128/160/192/224/256` with fixed-slot scatter;
 - full public deck and Tag-set preservation;
 - hidden deck/RNG resampling tests that require byte-identical observations;
 - three consecutive full regression runs before formal training.
@@ -149,3 +153,11 @@ Production-shape tuning selected:
 The previous v7 configuration completed a 1.28M-decision boundary regression before exposing a
 shop with more than eight Voucher candidates. The v8 capacity and safe restart are documented in
 `SIX_TRANSFORMER_TUNING_20261210.md`.
+
+The final v11 verification measured compiled PPO paths from about 8,510 states/s on the 12-token
+bucket to about 937 states/s on the 116-token bucket. Peak reserved memory was 8.7 GiB for
+microbatch 512 at 116 tokens and 3.1 GiB for microbatch 80 at the 256-token worst case.
+
+Every curriculum stage now performs a zero-LR update followed by a ten-step linear warmup to
+that stage's scheduled learning rate. Stage resumes preserve the remaining warmup; crossing a
+stage boundary resets it.

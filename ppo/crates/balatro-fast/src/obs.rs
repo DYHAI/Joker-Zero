@@ -1,12 +1,12 @@
 //! AlphaDefect-style zero-leak entity-record observation encoder.
 //!
 //! Writes fixed-shape packed arrays:
-//! - `global_feats[D_GLOBAL]` (312 floats)
-//! - `token_valid[MAX_TOKENS]` (66 bools)
-//! - `token_kind[MAX_TOKENS]` (66 i16)
-//! - `token_center_id[MAX_TOKENS]` (66 i16; 0 = pad or face-down)
-//! - `token_slot_pos[MAX_TOKENS]` (66 i16; ordered Hand/Joker zones plus unordered zones)
-//! - `token_feats[MAX_TOKENS * D_TOKEN]` (66 * 46 floats)
+//! - `global_feats[D_GLOBAL]`
+//! - `token_valid[MAX_TOKENS]`
+//! - `token_kind[MAX_TOKENS]`
+//! - `token_center_id[MAX_TOKENS]` (0 = pad or face-down)
+//! - `token_slot_pos[MAX_TOKENS]` (local order for Hand/Joker)
+//! - `token_feats[MAX_TOKENS * D_TOKEN]`
 
 use jackdaw_core::area::AreaId;
 use jackdaw_core::card::{Card, EditionKind, Extra, ExtraVal, Facing, Seal, Suit};
@@ -16,25 +16,30 @@ use jackdaw_core::state::{BlindSlot, Phase};
 use jackdaw_data::{BLINDS, CenterId, TAGS, blind_by_key, centers};
 
 use crate::constants::{
-    BLIND_SELECT_FEATURE_START, CARD_FEATURE_BONUS, CARD_FEATURE_EXTRA_0, CARD_FEATURE_EXTRA_1,
+    BLIND_SELECT_FEATURE_START, CARD_FEATURE_BASE_XMULT, CARD_FEATURE_BONUS,
+    CARD_FEATURE_BURNT_HAND, CARD_FEATURE_CAINO_XMULT, CARD_FEATURE_COUPONED, CARD_FEATURE_D_SIZE,
+    CARD_FEATURE_ENHANCEMENT_ONEHOT_START, CARD_FEATURE_EXTRA_0, CARD_FEATURE_EXTRA_1,
     CARD_FEATURE_EXTRA_2, CARD_FEATURE_EXTRA_VALUE, CARD_FEATURE_H_DOLLARS, CARD_FEATURE_H_MULT,
-    CARD_FEATURE_H_XMULT_DELTA, CARD_FEATURE_MULT, CARD_FEATURE_P_DOLLARS, CARD_FEATURE_PERISHABLE,
-    CARD_FEATURE_PERISHABLE_TALLY, CARD_FEATURE_PERMA_BONUS, CARD_FEATURE_PLAYED_THIS_ANTE,
-    CARD_FEATURE_RUNTIME_TALLY, CARD_FEATURE_T_CHIPS, CARD_FEATURE_T_MULT, CARD_FEATURE_TO_DO_HAND,
-    D_DECK_FEATURE, D_GLOBAL, D_TOKEN, DECK_FEATURE_START, HELD_TAG_FEATURE_START, KIND_BOOSTER,
-    KIND_CONSUMABLE, KIND_HAND, KIND_JOKER, KIND_PACK_CARD, KIND_PAD, KIND_SHOP_CARD, KIND_VOUCHER,
-    MAX_BOOSTER_TOKENS, MAX_CONSUMABLE_TOKENS, MAX_HAND_TOKENS, MAX_JOKER_TOKENS, MAX_PACK_TOKENS,
-    MAX_SHOP_CARD_TOKENS, MAX_TOKENS, MAX_VOUCHER_TOKENS, NUM_BASE_CARDS, NUM_CENTERS,
-    NUM_DECK_TOKENS, NUM_HELD_TAG_FEATURES, TOK_BOOSTER_START, TOK_CONSUMABLE_START,
-    TOK_HAND_START, TOK_JOKER_START, TOK_PACK_START, TOK_SHOP_CARD_START, TOK_VOUCHER_START,
-    symlog,
+    CARD_FEATURE_H_SIZE, CARD_FEATURE_H_XMULT_DELTA, CARD_FEATURE_HANDS_PLAYED_AT_CREATE,
+    CARD_FEATURE_INVIS_ROUNDS, CARD_FEATURE_LOYALTY_REMAINING, CARD_FEATURE_MULT,
+    CARD_FEATURE_P_DOLLARS, CARD_FEATURE_PERISHABLE, CARD_FEATURE_PERISHABLE_TALLY,
+    CARD_FEATURE_PERMA_BONUS, CARD_FEATURE_PERMA_DEBUFF, CARD_FEATURE_PLAYED_THIS_ANTE,
+    CARD_FEATURE_QUEUE_NEGATIVE_REMOVAL, CARD_FEATURE_RANK_ONEHOT_START,
+    CARD_FEATURE_RUNTIME_TALLY, CARD_FEATURE_SEAL_ONEHOT_START, CARD_FEATURE_SUIT_ONEHOT_START,
+    CARD_FEATURE_T_CHIPS, CARD_FEATURE_T_MULT, CARD_FEATURE_TALLY, CARD_FEATURE_TO_DO_HAND,
+    CARD_FEATURE_YORICK_DISCARDS, CONSUMABLE_USAGE_FEATURE_START, D_DECK_FEATURE, D_GLOBAL,
+    D_TOKEN, DECK_FEATURE_START, HAND_VISIBILITY_FEATURE_START, HELD_TAG_FEATURE_START,
+    KIND_BOOSTER, KIND_CONSUMABLE, KIND_HAND, KIND_JOKER, KIND_PACK_CARD, KIND_PAD,
+    KIND_SHOP_CARD, KIND_VOUCHER, LAST_PLAY_SUMMARY_FEATURE_START, MAX_TOKENS, NUM_BASE_CARDS,
+    NUM_CENTERS, NUM_CHALLENGES, NUM_DECK_TOKENS, NUM_HELD_TAG_FEATURES,
+    PLAYER_VIEW_AUDIT_FEATURE_START, symlog,
 };
 
 /// Optional active consumable-targeting context (when in `TargetSelect` sub-phase).
 #[derive(Clone, Copy, Debug, Default)]
 pub struct TargetSelectView {
     pub active: bool,
-    pub selected_mask: u32,
+    pub selected_mask: [u64; 4],
     pub min_cards: usize,
     pub max_cards: usize,
     pub source_center: Option<CenterId>,
@@ -150,21 +155,34 @@ fn encode_card_token(
         } else {
             0.0
         };
+        let rank_idx = usize::from(base.value.id().saturating_sub(2)).min(12);
+        feats[CARD_FEATURE_RANK_ONEHOT_START + rank_idx] = 1.0;
+        let suit_idx = match base.suit {
+            Suit::Hearts => 0,
+            Suit::Diamonds => 1,
+            Suit::Clubs => 2,
+            Suit::Spades => 3,
+        };
+        feats[CARD_FEATURE_SUIT_ONEHOT_START + suit_idx] = 1.0;
     }
 
     // Enhancement / edition / seal / debuff.
     feats[10] = if card.is_stone() { 1.0 } else { 0.0 };
-    feats[11] = match card.center {
-        centers::M_BONUS => 1.0 / 8.0,
-        centers::M_MULT => 2.0 / 8.0,
-        centers::M_WILD => 3.0 / 8.0,
-        centers::M_GLASS => 4.0 / 8.0,
-        centers::M_STEEL => 5.0 / 8.0,
-        centers::M_STONE => 6.0 / 8.0,
-        centers::M_GOLD => 7.0 / 8.0,
-        centers::M_LUCKY => 1.0,
-        _ => 0.0,
+    let enhancement = match card.center {
+        centers::M_BONUS => Some(0),
+        centers::M_MULT => Some(1),
+        centers::M_WILD => Some(2),
+        centers::M_GLASS => Some(3),
+        centers::M_STEEL => Some(4),
+        centers::M_STONE => Some(5),
+        centers::M_GOLD => Some(6),
+        centers::M_LUCKY => Some(7),
+        _ => None,
     };
+    feats[11] = enhancement.map_or(0.0, |index| (index as f32 + 1.0) / 8.0);
+    if let Some(index) = enhancement {
+        feats[CARD_FEATURE_ENHANCEMENT_ONEHOT_START + index] = 1.0;
+    }
     if let Some(ed) = card.edition {
         match ed.kind {
             EditionKind::Foil => feats[12] = 1.0,
@@ -174,12 +192,14 @@ fn encode_card_token(
         }
     }
     if let Some(seal) = card.seal {
-        feats[16] = match seal {
-            Seal::Gold => 0.25,
-            Seal::Red => 0.50,
-            Seal::Blue => 0.75,
-            Seal::Purple => 1.00,
+        let seal_index = match seal {
+            Seal::Gold => 0,
+            Seal::Red => 1,
+            Seal::Blue => 2,
+            Seal::Purple => 3,
         };
+        feats[16] = (seal_index as f32 + 1.0) / 4.0;
+        feats[CARD_FEATURE_SEAL_ONEHOT_START + seal_index] = 1.0;
     }
     feats[17] = if card.debuff { 1.0 } else { 0.0 };
 
@@ -245,6 +265,19 @@ fn encode_card_token(
     feats[CARD_FEATURE_T_CHIPS] = symlog(a.t_chips as f32);
     feats[CARD_FEATURE_BONUS] = symlog(a.bonus as f32);
     feats[CARD_FEATURE_PERMA_BONUS] = symlog(a.perma_bonus as f32);
+    feats[CARD_FEATURE_H_SIZE] = symlog(a.h_size as f32);
+    feats[CARD_FEATURE_D_SIZE] = symlog(a.d_size as f32);
+    feats[CARD_FEATURE_HANDS_PLAYED_AT_CREATE] = symlog(a.hands_played_at_create as f32);
+    feats[CARD_FEATURE_COUPONED] = if a.couponed { 1.0 } else { 0.0 };
+    feats[CARD_FEATURE_PERMA_DEBUFF] = if a.perma_debuff { 1.0 } else { 0.0 };
+    feats[CARD_FEATURE_QUEUE_NEGATIVE_REMOVAL] = if a.queue_negative_removal { 1.0 } else { 0.0 };
+    feats[CARD_FEATURE_BURNT_HAND] = symlog(a.burnt_hand.get().unwrap_or(0.0) as f32);
+    feats[CARD_FEATURE_INVIS_ROUNDS] = a.invis_rounds.get().unwrap_or(0.0) as f32 / 2.0;
+    feats[CARD_FEATURE_CAINO_XMULT] = symlog((a.caino_xmult.get().unwrap_or(1.0) - 1.0) as f32);
+    feats[CARD_FEATURE_YORICK_DISCARDS] = a.yorick_discards.get().unwrap_or(0.0) as f32 / 23.0;
+    feats[CARD_FEATURE_LOYALTY_REMAINING] = a.loyalty_remaining.get().unwrap_or(0.0) as f32 / 6.0;
+    feats[CARD_FEATURE_BASE_XMULT] = symlog((a.x_mult - 1.0) as f32);
+    feats[CARD_FEATURE_TALLY] = symlog(a.tally.get().unwrap_or(0.0) as f32);
 }
 
 /// Encode the current player-view state into `out`.
@@ -264,13 +297,18 @@ pub fn encode_obs(
 
     // The model contract has no dynamic token axis. Fail loudly rather than silently truncating
     // a legal state if vanilla data changes or a challenge exceeds these capacities.
-    assert!(game.gs.areas.hand().len() <= MAX_HAND_TOKENS);
-    assert!(game.gs.areas.jokers().len() <= MAX_JOKER_TOKENS);
-    assert!(game.gs.areas.consumables().len() <= MAX_CONSUMABLE_TOKENS);
-    assert!(game.gs.areas.shop_jokers().len() <= MAX_SHOP_CARD_TOKENS);
-    assert!(game.gs.areas.shop_vouchers().len() <= MAX_VOUCHER_TOKENS);
-    assert!(game.gs.areas.shop_booster().len() <= MAX_BOOSTER_TOKENS);
-    assert!(game.gs.areas.pack_cards().len() <= MAX_PACK_TOKENS);
+    assert!(
+        game.gs.areas.play().is_empty(),
+        "the play area must resolve before an action-boundary observation"
+    );
+    let active_entities = game.gs.areas.hand().len()
+        + game.gs.areas.jokers().len()
+        + game.gs.areas.consumables().len()
+        + game.gs.areas.shop_jokers().len()
+        + game.gs.areas.shop_vouchers().len()
+        + game.gs.areas.shop_booster().len()
+        + game.gs.areas.pack_cards().len();
+    assert!(active_entities <= MAX_TOKENS);
 
     out.global.fill(0.0);
     out.tok_valid.fill(0);
@@ -360,7 +398,12 @@ pub fn encode_obs(
         0.0
     };
     g[43] = if target_view.active {
-        target_view.selected_mask.count_ones() as f32 / 5.0
+        target_view
+            .selected_mask
+            .iter()
+            .map(|word| word.count_ones() as f32)
+            .sum::<f32>()
+            / 5.0
     } else {
         0.0
     };
@@ -716,7 +759,47 @@ pub fn encode_obs(
     g[385] = gs.areas.deck().len() as f32 / 100.0;
     g[386] = gs.areas.discard().len() as f32 / 100.0;
 
-    // [387..1283]: Canonical public deck-view set. Pile order is hidden and deliberately not
+    // [387..435]: Remaining public player_view fields that affect future transitions.
+    let challenge_idx = gs
+        .challenge
+        .as_deref()
+        .and_then(|id| {
+            jackdaw_data::CHALLENGES
+                .iter()
+                .position(|challenge| challenge.id == id)
+        })
+        .map_or(0, |index| index + 1);
+    debug_assert!(challenge_idx <= NUM_CHALLENGES);
+    g[PLAYER_VIEW_AUDIT_FEATURE_START + challenge_idx] = 1.0;
+    g[408] = (gs.win_ante as f32) / 8.0;
+    g[409] = if gs.won { 1.0 } else { 0.0 };
+    g[410] = symlog(gs.hands_played as f32);
+    g[411] = symlog(gs.bankrupt_at as f32);
+    for (index, hand) in gs.hands.iter().enumerate() {
+        g[HAND_VISIBILITY_FEATURE_START + index] = if hand.visible { 1.0 } else { 0.0 };
+    }
+    for (index, key) in ["tarot", "planet", "spectral", "tarot_planet", "all"]
+        .into_iter()
+        .enumerate()
+    {
+        g[CONSUMABLE_USAGE_FEATURE_START + index] =
+            symlog(gs.consumeable_usage.totals.get(key).copied().unwrap_or(0.0) as f32);
+    }
+    g[LAST_PLAY_SUMMARY_FEATURE_START - 1] = if gs.blind.as_ref().is_some_and(|blind| blind.boss)
+    {
+        1.0
+    } else {
+        0.0
+    };
+    if let Some(play) = game.last_play() {
+        g[LAST_PLAY_SUMMARY_FEATURE_START] = 1.0;
+        g[LAST_PLAY_SUMMARY_FEATURE_START + 1] = symlog(play.played.len() as f32);
+        g[LAST_PLAY_SUMMARY_FEATURE_START + 2] = symlog(play.scoring.len() as f32);
+        g[LAST_PLAY_SUMMARY_FEATURE_START + 3] = symlog(play.events.len() as f32);
+        g[LAST_PLAY_SUMMARY_FEATURE_START + 4] = play.level as f32 / 15.0;
+    }
+
+    // [435..2220]: Canonical public deck-view set. Pile order is hidden and deliberately not
     // encoded; sorting makes the representation invariant to that order.
     let mut deck_cards: Vec<(&Card, bool)> = AreaId::PLAYING
         .into_iter()
@@ -772,17 +855,24 @@ pub fn encode_obs(
         g[offset + 6] = if remaining { 1.0 } else { 0.0 };
     }
 
-    // [1283..1315]: held Tags in trigger order.
+    // Held Tags in trigger order.
     assert!(gs.tags.len() <= NUM_HELD_TAG_FEATURES);
     for (slot, tag) in gs.tags.iter().enumerate() {
         g[HELD_TAG_FEATURE_START + slot] = (f32::from(tag.id.0) + 1.0) / TAGS.len() as f32;
     }
 
-    // ---- Encode fixed-slice Entity Tokens ----
+    // ---- Encode the shared entity pool ----
+    // Tokens are packed contiguously by kind. Type semantics come from tok_kind, not from a
+    // preallocated zone offset. Hand remains first so the 10-card play window and target indices
+    // can use their existing local ordering.
+    let mut cursor = 0usize;
+
     // 1) Hand cards — unordered set encoded with explicit slot positions.
-    for (i, card) in gs.areas.hand().iter().take(MAX_HAND_TOKENS).enumerate() {
-        let t = TOK_HAND_START + i;
-        let sel = target_view.active && ((target_view.selected_mask & (1u32 << i)) != 0);
+    for (i, card) in gs.areas.hand().iter().enumerate() {
+        let t = cursor;
+        cursor += 1;
+        let sel =
+            target_view.active && ((target_view.selected_mask[i / 64] & (1u64 << (i % 64))) != 0);
         encode_card_token(
             card,
             AreaId::Hand,
@@ -800,9 +890,10 @@ pub fn encode_obs(
         );
     }
 
-    // 2) Jokers — ordered zone.
-    for (i, card) in gs.areas.jokers().iter().take(MAX_JOKER_TOKENS).enumerate() {
-        let t = TOK_JOKER_START + i;
+    // 2) Jokers — ordered subset of the shared pool.
+    for (i, card) in gs.areas.jokers().iter().enumerate() {
+        let t = cursor;
+        cursor += 1;
         encode_card_token(
             card,
             AreaId::Jokers,
@@ -820,15 +911,10 @@ pub fn encode_obs(
         );
     }
 
-    // 3) Consumables — unordered zone (slot_pos = -1).
-    for (i, card) in gs
-        .areas
-        .consumables()
-        .iter()
-        .take(MAX_CONSUMABLE_TOKENS)
-        .enumerate()
-    {
-        let t = TOK_CONSUMABLE_START + i;
+    // 3) Consumables — unordered subset of the shared pool.
+    for card in gs.areas.consumables().iter() {
+        let t = cursor;
+        cursor += 1;
         encode_card_token(
             card,
             AreaId::Consumables,
@@ -846,15 +932,10 @@ pub fn encode_obs(
         );
     }
 
-    // 4) Shop cards — unordered zone.
-    for (i, card) in gs
-        .areas
-        .shop_jokers()
-        .iter()
-        .take(MAX_SHOP_CARD_TOKENS)
-        .enumerate()
-    {
-        let t = TOK_SHOP_CARD_START + i;
+    // 4) Shop cards — unordered subset of the shared pool.
+    for card in gs.areas.shop_jokers().iter() {
+        let t = cursor;
+        cursor += 1;
         encode_card_token(
             card,
             AreaId::ShopJokers,
@@ -872,15 +953,10 @@ pub fn encode_obs(
         );
     }
 
-    // 5) Shop vouchers — unordered zone.
-    for (i, card) in gs
-        .areas
-        .shop_vouchers()
-        .iter()
-        .take(MAX_VOUCHER_TOKENS)
-        .enumerate()
-    {
-        let t = TOK_VOUCHER_START + i;
+    // 5) Shop vouchers — unordered subset of the shared pool.
+    for card in gs.areas.shop_vouchers().iter() {
+        let t = cursor;
+        cursor += 1;
         encode_card_token(
             card,
             AreaId::ShopVouchers,
@@ -898,15 +974,10 @@ pub fn encode_obs(
         );
     }
 
-    // 6) Shop boosters — unordered zone.
-    for (i, card) in gs
-        .areas
-        .shop_booster()
-        .iter()
-        .take(MAX_BOOSTER_TOKENS)
-        .enumerate()
-    {
-        let t = TOK_BOOSTER_START + i;
+    // 6) Shop boosters — unordered subset of the shared pool.
+    for card in gs.areas.shop_booster().iter() {
+        let t = cursor;
+        cursor += 1;
         encode_card_token(
             card,
             AreaId::ShopBooster,
@@ -924,15 +995,10 @@ pub fn encode_obs(
         );
     }
 
-    // 7) Pack cards — unordered zone.
-    for (i, card) in gs
-        .areas
-        .pack_cards()
-        .iter()
-        .take(MAX_PACK_TOKENS)
-        .enumerate()
-    {
-        let t = TOK_PACK_START + i;
+    // 7) Pack cards — unordered subset of the shared pool.
+    for card in gs.areas.pack_cards().iter() {
+        let t = cursor;
+        cursor += 1;
         encode_card_token(
             card,
             AreaId::PackCards,
@@ -949,14 +1015,22 @@ pub fn encode_obs(
             &mut out.tok_feats[t * D_TOKEN..(t + 1) * D_TOKEN],
         );
     }
+    assert_eq!(cursor, active_entities);
 }
 
 #[cfg(test)]
 mod tests {
     use super::*;
     use crate::constants::{
-        CARD_FEATURE_PERISHABLE, CARD_FEATURE_PERISHABLE_TALLY, MAX_VOUCHER_TOKENS,
-        TOK_JOKER_START, TOK_VOUCHER_START,
+        CARD_FEATURE_BASE_XMULT, CARD_FEATURE_BURNT_HAND, CARD_FEATURE_CAINO_XMULT,
+        CARD_FEATURE_COUPONED, CARD_FEATURE_D_SIZE, CARD_FEATURE_ENHANCEMENT_ONEHOT_START,
+        CARD_FEATURE_H_SIZE, CARD_FEATURE_HANDS_PLAYED_AT_CREATE, CARD_FEATURE_INVIS_ROUNDS,
+        CARD_FEATURE_LOYALTY_REMAINING, CARD_FEATURE_PERISHABLE, CARD_FEATURE_PERISHABLE_TALLY,
+        CARD_FEATURE_PERMA_DEBUFF, CARD_FEATURE_QUEUE_NEGATIVE_REMOVAL,
+        CARD_FEATURE_RANK_ONEHOT_START, CARD_FEATURE_SEAL_ONEHOT_START,
+        CARD_FEATURE_SUIT_ONEHOT_START, CARD_FEATURE_TALLY, CARD_FEATURE_YORICK_DISCARDS,
+        CONSUMABLE_USAGE_FEATURE_START, HAND_VISIBILITY_FEATURE_START, MAX_VOUCHER_TOKENS,
+        PLAYER_VIEW_AUDIT_FEATURE_START,
     };
     use jackdaw_core::action::Action;
     use jackdaw_core::card::OptF64;
@@ -1000,7 +1074,13 @@ mod tests {
     }
 
     fn joker_feature(encoded: &Encoded, feature: usize) -> f32 {
-        encoded.tok_feats[TOK_JOKER_START * D_TOKEN + feature]
+        let token = encoded
+            .tok_kind
+            .iter()
+            .zip(&encoded.tok_valid)
+            .position(|(&kind, &valid)| valid != 0 && kind == KIND_JOKER)
+            .expect("a Joker token");
+        encoded.tok_feats[token * D_TOKEN + feature]
     }
 
     #[test]
@@ -1057,6 +1137,103 @@ mod tests {
     }
 
     #[test]
+    fn extended_public_ability_fields_are_encoded() {
+        let mut game = Game::new_run(&RunSpec {
+            back: center_by_key("b_red").unwrap(),
+            stake: 1,
+            seed: "ABILITY59".to_string(),
+            challenge: None,
+        })
+        .unwrap();
+        game.step_in_place(&Action::SelectBlind).unwrap();
+        let id = game
+            .debug_add(&AddSpec::new(AddKey::parse("j_joker").unwrap()))
+            .unwrap();
+        let ability = &mut game.card_mut(id).ability;
+        ability.h_size = 2.0;
+        ability.d_size = 1.0;
+        ability.hands_played_at_create = 7.0;
+        ability.couponed = true;
+        ability.perma_debuff = true;
+        ability.queue_negative_removal = true;
+        ability.burnt_hand = OptF64::some(2.0);
+        ability.invis_rounds = OptF64::some(1.0);
+        ability.caino_xmult = OptF64::some(1.5);
+        ability.yorick_discards = OptF64::some(7.0);
+        ability.loyalty_remaining = OptF64::some(3.0);
+        ability.x_mult = 2.0;
+        ability.tally = OptF64::some(4.0);
+
+        let encoded = encode(&game);
+        assert_eq!(joker_feature(&encoded, CARD_FEATURE_COUPONED), 1.0);
+        assert_eq!(joker_feature(&encoded, CARD_FEATURE_PERMA_DEBUFF), 1.0);
+        assert_eq!(
+            joker_feature(&encoded, CARD_FEATURE_QUEUE_NEGATIVE_REMOVAL),
+            1.0
+        );
+        assert!(joker_feature(&encoded, CARD_FEATURE_H_SIZE) > 0.0);
+        assert!(joker_feature(&encoded, CARD_FEATURE_D_SIZE) > 0.0);
+        assert!(joker_feature(&encoded, CARD_FEATURE_HANDS_PLAYED_AT_CREATE) > 0.0);
+        assert!(joker_feature(&encoded, CARD_FEATURE_BURNT_HAND) > 0.0);
+        assert!((joker_feature(&encoded, CARD_FEATURE_INVIS_ROUNDS) - 0.5).abs() < 1e-6);
+        assert!((joker_feature(&encoded, CARD_FEATURE_YORICK_DISCARDS) - 7.0 / 23.0).abs() < 1e-6);
+        assert!((joker_feature(&encoded, CARD_FEATURE_LOYALTY_REMAINING) - 0.5).abs() < 1e-6);
+        assert!(joker_feature(&encoded, CARD_FEATURE_CAINO_XMULT) > 0.0);
+        assert!(joker_feature(&encoded, CARD_FEATURE_BASE_XMULT) > 0.0);
+        assert!(joker_feature(&encoded, CARD_FEATURE_TALLY) > 0.0);
+    }
+
+    #[test]
+    fn playing_card_categories_use_one_hot_features() {
+        let mut game = Game::new_run(&RunSpec {
+            back: center_by_key("b_red").unwrap(),
+            stake: 1,
+            seed: "ONEHOT88".to_string(),
+            challenge: None,
+        })
+        .unwrap();
+        game.step_in_place(&Action::SelectBlind).unwrap();
+        let sort_id = game.gs.areas.hand()[0].sort_id;
+        let card = game.card_mut(sort_id);
+        card.center = centers::M_BONUS;
+        card.seal = Some(Seal::Gold);
+
+        let encoded = encode(&game);
+        let hand_token = encoded
+            .tok_kind
+            .iter()
+            .zip(&encoded.tok_valid)
+            .position(|(&kind, &valid)| valid != 0 && kind == KIND_HAND)
+            .expect("a Hand token");
+        let features = &encoded.tok_feats[hand_token * D_TOKEN..(hand_token + 1) * D_TOKEN];
+        assert_eq!(
+            features[CARD_FEATURE_RANK_ONEHOT_START..CARD_FEATURE_RANK_ONEHOT_START + 13]
+                .iter()
+                .sum::<f32>(),
+            1.0
+        );
+        assert_eq!(
+            features[CARD_FEATURE_SUIT_ONEHOT_START..CARD_FEATURE_SUIT_ONEHOT_START + 4]
+                .iter()
+                .sum::<f32>(),
+            1.0
+        );
+        assert_eq!(
+            features
+                [CARD_FEATURE_ENHANCEMENT_ONEHOT_START..CARD_FEATURE_ENHANCEMENT_ONEHOT_START + 8]
+                .iter()
+                .sum::<f32>(),
+            1.0
+        );
+        assert_eq!(
+            features[CARD_FEATURE_SEAL_ONEHOT_START..CARD_FEATURE_SEAL_ONEHOT_START + 4]
+                .iter()
+                .sum::<f32>(),
+            1.0
+        );
+    }
+
+    #[test]
     fn all_tagged_shop_vouchers_fit_the_observation_contract() {
         let mut game = Game::new_run(&RunSpec {
             back: center_by_key("b_red").unwrap(),
@@ -1073,10 +1250,51 @@ mod tests {
         }
         let encoded = encode(&game);
         assert_eq!(
-            encoded.tok_valid[TOK_VOUCHER_START..TOK_VOUCHER_START + MAX_VOUCHER_TOKENS]
+            encoded
+                .tok_kind
                 .iter()
-                .sum::<u8>(),
-            MAX_VOUCHER_TOKENS as u8,
+                .zip(&encoded.tok_valid)
+                .filter(|&(&kind, &valid)| valid != 0 && kind == KIND_VOUCHER)
+                .count(),
+            MAX_VOUCHER_TOKENS,
         );
+    }
+
+    #[test]
+    fn remaining_player_view_context_is_encoded() {
+        let mut game = Game::new_run(&RunSpec {
+            back: center_by_key("b_red").unwrap(),
+            stake: 1,
+            seed: "PLAYERVIEW".to_string(),
+            challenge: None,
+        })
+        .unwrap();
+        let challenge_index = jackdaw_data::CHALLENGES
+            .iter()
+            .position(|challenge| challenge.id == "c_omelette_1")
+            .unwrap();
+        game.gs.challenge = Some("c_omelette_1".to_string());
+        game.gs.win_ante = 8.0;
+        game.gs.won = true;
+        game.gs.hands_played = 17.0;
+        game.gs.bankrupt_at = -5.0;
+        game.gs.hands[0].visible = true;
+        game.gs
+            .consumeable_usage
+            .totals
+            .insert("tarot".to_string(), 3.0);
+
+        let encoded = encode(&game);
+        assert_eq!(encoded.global[PLAYER_VIEW_AUDIT_FEATURE_START], 0.0);
+        assert_eq!(
+            encoded.global[PLAYER_VIEW_AUDIT_FEATURE_START + 1 + challenge_index],
+            1.0
+        );
+        assert_eq!(encoded.global[408], 1.0);
+        assert_eq!(encoded.global[409], 1.0);
+        assert!(encoded.global[410] > 0.0);
+        assert!(encoded.global[411] < 0.0);
+        assert_eq!(encoded.global[HAND_VISIBILITY_FEATURE_START], 1.0);
+        assert!(encoded.global[CONSUMABLE_USAGE_FEATURE_START] > 0.0);
     }
 }

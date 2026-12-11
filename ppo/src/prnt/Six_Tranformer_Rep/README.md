@@ -40,10 +40,10 @@ resumed historical branches; they do not encode this curriculum.
   randomization, rule bending, shop synergy, targeting, enhancement gates, and Perishable
   urgency.
 - Face-down cards use content row zero and an all-zero effect vector.
-- The production model parameter count is frozen by tests at 7,962,712. The input contract is documented in
-  [`docs/OBSERVATION_SEMANTICS.md`](../../../docs/OBSERVATION_SEMANTICS.md): 387 scalar context
-  values, a 128-record public deck set, 32 ordered held Tags, and a 255-slot entity capacity with
-  46 dynamic features each. Active entities are compacted into fixed execution buckets and
+- The production model parameter count is frozen by tests at 7,921,368. The input contract is documented in
+  [`docs/OBSERVATION_SEMANTICS.md`](../../../docs/OBSERVATION_SEMANTICS.md): 435 scalar context
+  values, a 255-record public deck set, 64 ordered held Tags, and a 255-slot shared entity pool
+  with 88 dynamic features each. Active entities are compacted into fixed execution buckets and
   scattered back before policy heads. Inventory actions use a shared action-type x global-entity
   pointer.
 - Perishable presence and remaining rounds are separate features. An expired but permanently
@@ -68,6 +68,10 @@ Production-shape tuning methodology and measured alternatives are recorded in
 | Gold | 8 + 10% earlier stakes | 300M | `1.25e-4 / 6.25e-5` |
 
 Each stage starts from the preceding stage's clean `latest.pt`; stage one starts at step zero.
+Every stage also starts with a zero-LR optimizer update and then linearly reaches its stage LR
+after ten nominal warmup increments (`0, 10, ..., 90, then 100%`). At 40K decisions per update,
+the warmup covers 400K decisions. Resuming an interrupted stage preserves its warmup position;
+entering a different stage resets it.
 
 ## Diagnostics
 
@@ -95,6 +99,6 @@ Before loading any state, resume validates both `model_config` and the full mode
 ```bash
 cd ppo
 nohup .venv/bin/python -m prnt.Six_Tranformer_Rep.curriculum \
-  --run-dir runs/Six_Tranformer_Rep-v10-dynamic-20261211 \
-  > runs/Six_Tranformer_Rep-v10-dynamic-20261211.log 2>&1 &
+  --run-dir runs/Six_Tranformer_Rep-v11-shared-20261211 \
+  > runs/Six_Tranformer_Rep-v11-shared-20261211.log 2>&1 &
 ```

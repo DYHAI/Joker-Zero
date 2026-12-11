@@ -28,33 +28,15 @@ from prnt.env import (
     D_PREVIEW,
     D_TOKEN,
     HAND_WINDOW,
-    MAX_HAND_TOKENS,
-    MAX_JOKER_TOKENS,
+    KIND_HAND,
     MAX_TOKENS,
     NUM_ENTITY_ACTION_TYPES,
-    TOK_BOOSTER_START,
-    TOK_CONSUMABLE_START,
-    TOK_HAND_START,
-    TOK_JOKER_START,
-    TOK_PACK_START,
-    TOK_SHOP_CARD_START,
-    TOK_VOUCHER_START,
     load_content_table,
     load_subset_table,
 )
 
 NUM_KINDS = 8  # 0=pad .. 7=pack_card
-NUM_SLOTS = MAX_HAND_TOKENS + 1  # unordered slot plus every ordered hand position
-
-# Token slice boundaries matching crates/balatro-fast/src/constants.rs
-HAND_SLICE = slice(TOK_HAND_START, TOK_JOKER_START)
-JOKER_SLICE = slice(TOK_JOKER_START, TOK_CONSUMABLE_START)
-CONSUMABLE_SLICE = slice(TOK_CONSUMABLE_START, TOK_SHOP_CARD_START)
-SHOP_CARD_SLICE = slice(TOK_SHOP_CARD_START, TOK_VOUCHER_START)
-VOUCHER_SLICE = slice(TOK_VOUCHER_START, TOK_BOOSTER_START)
-BOOSTER_SLICE = slice(TOK_BOOSTER_START, TOK_PACK_START)
-PACK_SLICE = slice(TOK_PACK_START, MAX_TOKENS)
-
+NUM_SLOTS = MAX_TOKENS + 1  # unordered slot plus every possible ordered position
 
 @dataclass(frozen=True)
 class ModelConfig:
@@ -149,15 +131,6 @@ class BalatroEntityNet(nn.Module):
         )
         self.in_norm = nn.LayerNorm(d)
 
-        # Learned relative-slot bias for ordered Joker and Hand zones.
-        # Unordered zones (Shop/Consumables/Vouchers/Boosters/Pack) get zero positional bias.
-        self.joker_rel_bias = nn.Parameter(
-            torch.zeros(self.cfg.n_heads, 2 * MAX_JOKER_TOKENS - 1)
-        )
-        self.hand_rel_bias = nn.Parameter(
-            torch.zeros(self.cfg.n_heads, 2 * MAX_HAND_TOKENS - 1)
-        )
-
         # Transformer encoder stack.
         self.blocks = nn.ModuleList(
             [
@@ -194,19 +167,6 @@ class BalatroEntityNet(nn.Module):
 
         # 4) Unified entity pointer head over every global token and entity action type.
         self.entity_action_head = self._make_pointer_head(d, NUM_ENTITY_ACTION_TYPES)
-        self.target_card_head = self._make_pointer_head(d, 1)
-
-        # 5) Pure-RL learned ordering heads (conditioned on adjacent pair [left, right, cls]).
-        self.swap_joker_head = nn.Sequential(
-            nn.Linear(3 * d, d // 2),
-            nn.GELU(),
-            nn.Linear(d // 2, 1),
-        )
-        self.swap_hand_head = nn.Sequential(
-            nn.Linear(3 * d, d // 2),
-            nn.GELU(),
-            nn.Linear(d // 2, 1),
-        )
 
         # ---- Dual-Phase Distributional Value Heads (HL-Gauss, fp32) ----
         self.v_tac_head = nn.Sequential(
@@ -230,6 +190,11 @@ class BalatroEntityNet(nn.Module):
             nn.Linear(d // 2, out_dim),
         )
 
+    @staticmethod
+    def _flatten_entity_action_logits(logits: torch.Tensor) -> torch.Tensor:
+        """Flatten token-major head output into action-type-major Rust action IDs."""
+        return logits.transpose(1, 2).contiguous().reshape(logits.shape[0], -1)
+
     def _init_weights(self) -> None:
         # Small orthogonal / near-zero init on policy output layers keeps initial entropy high.
         for mod in (
@@ -238,9 +203,6 @@ class BalatroEntityNet(nn.Module):
             self.meta_head[-1],
             self.target_ctrl_head[-1],
             self.entity_action_head[-1],
-            self.target_card_head[-1],
-            self.swap_joker_head[-1],
-            self.swap_hand_head[-1],
         ):
             nn.init.orthogonal_(mod.weight, gain=0.01)
             if mod.bias is not None:
@@ -250,8 +212,6 @@ class BalatroEntityNet(nn.Module):
         # rarely-visited ordering heads don't outrank NextRound when BuyCard pushes NextRound down;
         # PPO remains 100% free to raise them whenever Joker/Hand ordering increases win rate.
         with torch.no_grad():
-            self.swap_joker_head[-1].bias.fill_(-2.0)
-            self.swap_hand_head[-1].bias.fill_(-2.0)
             self.meta_head[-1].bias[7:9].fill_(-2.0)
 
         # Initialize HL-Gauss critic output heads centered at target=0.0 so E[V_init] ≈ 0.0
@@ -264,24 +224,12 @@ class BalatroEntityNet(nn.Module):
                 v_head.bias.copy_(init_bias)
 
     def _build_structural_bias(self, device: torch.device, dtype: torch.dtype) -> torch.Tensor:
-        """Build dynamic relative-position bias for ordered Hand and Joker zones."""
-        h = self.cfg.n_heads
-        bias = torch.zeros((1, h, MAX_TOKENS + 1, MAX_TOKENS + 1), device=device, dtype=dtype)
-        hand_start = 1 + TOK_HAND_START
-        hand_stop = hand_start + MAX_HAND_TOKENS
-        h_idx = torch.arange(MAX_HAND_TOKENS, device=device)
-        h_rel = (h_idx[:, None] - h_idx[None, :]) + (MAX_HAND_TOKENS - 1)
-        bias[0, :, hand_start:hand_stop, hand_start:hand_stop] = self.hand_rel_bias[
-            :, h_rel
-        ].to(dtype)
-        joker_start = 1 + TOK_JOKER_START
-        joker_stop = joker_start + MAX_JOKER_TOKENS
-        j_idx = torch.arange(MAX_JOKER_TOKENS, device=device)
-        j_rel = (j_idx[:, None] - j_idx[None, :]) + (MAX_JOKER_TOKENS - 1)
-        bias[0, :, joker_start:joker_stop, joker_start:joker_stop] = self.joker_rel_bias[
-            :, j_rel
-        ].to(dtype)
-        return bias
+        """Shared-pool tokens have no position-derived zone bias."""
+        return torch.zeros(
+            (1, self.cfg.n_heads, MAX_TOKENS + 1, MAX_TOKENS + 1),
+            device=device,
+            dtype=dtype,
+        )
 
     def _embed_inputs(
         self,
@@ -300,6 +248,7 @@ class BalatroEntityNet(nn.Module):
         center_idx = tok_center.long().clamp(0, CONTENT_ROWS - 1)
         kind_idx = tok_kind.long().clamp(0, NUM_KINDS - 1)
         slot_idx = (tok_slot.long() + 1).clamp(0, NUM_SLOTS - 1)
+        slot_idx = torch.where(tok_kind == KIND_HAND, torch.zeros_like(slot_idx), slot_idx)
 
         with torch.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
             content_vec = self.content_table[center_idx]  # (B, MAX_TOKENS, 32)
@@ -362,6 +311,7 @@ class BalatroEntityNet(nn.Module):
         cls: torch.Tensor,
         ent: torch.Tensor,
         tok_valid: torch.Tensor,
+        tok_kind: torch.Tensor,
         play_previews: torch.Tensor,
         action_mask: torch.Tensor,
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
@@ -381,7 +331,9 @@ class BalatroEntityNet(nn.Module):
             sub_dtype = hand_play_p.dtype
             sub_mean_w = self.subset_mean_w.to(sub_dtype)
             sub_mem = self.subset_mem.to(sub_dtype)
-            hand_win_valid = tok_valid[:, :HAND_WINDOW].to(sub_dtype)  # (B, 10)
+            hand_win_valid = (
+                tok_valid[:, :HAND_WINDOW] & (tok_kind[:, :HAND_WINDOW] == KIND_HAND)
+            ).to(sub_dtype)
 
             play_sub_emb = torch.einsum("sn,bnd->bsd", sub_mean_w, hand_play_p)  # (B, 637, ds)
             play_h = F.silu(
@@ -417,28 +369,14 @@ class BalatroEntityNet(nn.Module):
             c = cls.unsqueeze(1).expand(-1, z.shape[1], -1)
             return head(torch.cat([z, c], dim=-1))
 
-        entity_action_logits = score_zone(
+        entity_action_matrix = score_zone(
             slice(0, MAX_TOKENS),
             self.entity_action_head,
-        ).reshape(b, -1)
+        )
+        # Match the Rust mask/action layout: action_type * MAX_TOKENS + token_index.
+        entity_action_logits = self._flatten_entity_action_logits(entity_action_matrix)
 
-        # ---- 4) Pure-RL Learned Ordering Heads (adjacent pairs) ----
-        jokers = ent[:, JOKER_SLICE]  # (B, 12, D)
-        c_j = cls.unsqueeze(1).expand(b, jokers.shape[1] - 1, d)
-        swap_joker_logits = self.swap_joker_head(
-            torch.cat([jokers[:, :-1], jokers[:, 1:], c_j], dim=-1)
-        ).squeeze(-1)  # (B, 11)
-
-        hand_all = ent[:, HAND_SLICE]  # (B, MAX_HAND_TOKENS, D)
-        c_h = cls.unsqueeze(1).expand(b, hand_all.shape[1] - 1, d)
-        swap_hand_logits = self.swap_hand_head(
-            torch.cat([hand_all[:, :-1], hand_all[:, 1:], c_h], dim=-1)
-        ).squeeze(-1)  # (B, MAX_HAND_TOKENS - 1)
-
-        # ---- 5) Card Target Selection (all hand slots + Confirm + Cancel) ----
-        target_card_logits = score_zone(HAND_SLICE, self.target_card_head).squeeze(
-            -1
-        )  # (B, MAX_HAND_TOKENS)
+        # ---- 4) Target confirmation and cancellation ----
         target_ctrl_logits = self.target_ctrl_head(cls)  # (B, 2)
 
         raw_logits = torch.cat(
@@ -447,9 +385,6 @@ class BalatroEntityNet(nn.Module):
                 disc_logits,  # 637
                 meta_logits,  # 9
                 entity_action_logits,  # NUM_ENTITY_ACTION_TYPES * MAX_TOKENS
-                swap_joker_logits,  # MAX_JOKER_TOKENS - 1
-                swap_hand_logits,  # MAX_HAND_TOKENS - 1
-                target_card_logits,  # MAX_HAND_TOKENS
                 target_ctrl_logits,  # 2
             ],
             dim=-1,
@@ -480,7 +415,7 @@ class BalatroEntityNet(nn.Module):
     ) -> tuple[torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor, torch.Tensor]:
         """Return `(masked_logits, v_tac, v_mac, v_tac_logits, v_mac_logits)` in fp32."""
         cls, ent = self.encode(global_feats, tok_valid, tok_kind, tok_center, tok_slot, tok_feats)
-        return self._apply_heads(cls, ent, tok_valid, play_previews, action_mask)
+        return self._apply_heads(cls, ent, tok_valid, tok_kind, play_previews, action_mask)
 
     def hl_gauss_probs(self, targets: torch.Tensor) -> torch.Tensor:
         """Convert scalar targets into HL-Gauss smoothed categorical probabilities."""

@@ -8,6 +8,7 @@ use jackdaw_data::{CENTERS, CenterSet, Value};
 pub const NUM_CENTERS: usize = CENTERS.len();
 pub const NUM_BLINDS: usize = jackdaw_data::BLINDS.len();
 pub const NUM_TAGS: usize = jackdaw_data::TAGS.len();
+pub const NUM_CHALLENGES: usize = jackdaw_data::CHALLENGES.len();
 
 /// Maximum hand cards directly addressable by the single-step subset head.
 /// Hands larger than 10 cards can still reorder via SwapHandRight to bring cards into the window.
@@ -21,14 +22,18 @@ pub const D_PREVIEW: usize = 16;
 
 /// Global observation vector width.
 ///
-/// Core run/scalar context. `0..272` is AlphaDefect-compatible; `272..387` adds the public
-/// run context and BlindSelect information absent from that original layout.
-pub const GLOBAL_CORE_FEATURES: usize = 387;
+/// Core run/scalar context. `0..272` is AlphaDefect-compatible; `272..435` adds the public
+/// run context, BlindSelect information, and the remaining decision-relevant player-view fields.
+pub const GLOBAL_CORE_FEATURES: usize = 435;
 pub const BLIND_SELECT_FEATURE_START: usize = 312;
+pub const PLAYER_VIEW_AUDIT_FEATURE_START: usize = 387;
+pub const HAND_VISIBILITY_FEATURE_START: usize = 412;
+pub const CONSUMABLE_USAGE_FEATURE_START: usize = 424;
+pub const LAST_PLAY_SUMMARY_FEATURE_START: usize = 430;
 
 /// The engine's public deck view is a set of at most this many playing-card records for the
 /// supported 15-deck curriculum. Capacity overflow fails loudly instead of truncating.
-pub const NUM_DECK_TOKENS: usize = 128;
+pub const NUM_DECK_TOKENS: usize = 255;
 pub const D_DECK_FEATURE: usize = 7;
 pub const DECK_FEATURE_START: usize = GLOBAL_CORE_FEATURES;
 pub const DECK_FEATURE_NAMES: [&str; D_DECK_FEATURE] = [
@@ -42,7 +47,7 @@ pub const DECK_FEATURE_NAMES: [&str; D_DECK_FEATURE] = [
 ];
 
 /// Ordered held-Tag records appended after the deck set.
-pub const NUM_HELD_TAG_FEATURES: usize = 32;
+pub const NUM_HELD_TAG_FEATURES: usize = 64;
 pub const HELD_TAG_FEATURE_START: usize = GLOBAL_CORE_FEATURES + NUM_DECK_TOKENS * D_DECK_FEATURE;
 
 /// Global input width: scalar context followed by a canonical, permutation-invariant deck set.
@@ -54,7 +59,7 @@ pub const NUM_BASE_CARDS: usize = 52;
 ///
 /// The layout is frozen in `prnt.Six_Tranformer_Rep.model.CARD_FEATURE_NAMES`. Keep these
 /// indices in sync across Rust, Python, tests, and the checkpoint input-schema metadata.
-pub const D_TOKEN: usize = 46;
+pub const D_TOKEN: usize = 88;
 
 // Card feature indices whose semantics are shared with Python.
 pub const CARD_FEATURE_PERISHABLE: usize = 19;
@@ -75,6 +80,23 @@ pub const CARD_FEATURE_T_MULT: usize = 42;
 pub const CARD_FEATURE_T_CHIPS: usize = 43;
 pub const CARD_FEATURE_BONUS: usize = 44;
 pub const CARD_FEATURE_PERMA_BONUS: usize = 45;
+pub const CARD_FEATURE_H_SIZE: usize = 46;
+pub const CARD_FEATURE_D_SIZE: usize = 47;
+pub const CARD_FEATURE_HANDS_PLAYED_AT_CREATE: usize = 48;
+pub const CARD_FEATURE_COUPONED: usize = 49;
+pub const CARD_FEATURE_PERMA_DEBUFF: usize = 50;
+pub const CARD_FEATURE_QUEUE_NEGATIVE_REMOVAL: usize = 51;
+pub const CARD_FEATURE_BURNT_HAND: usize = 52;
+pub const CARD_FEATURE_INVIS_ROUNDS: usize = 53;
+pub const CARD_FEATURE_CAINO_XMULT: usize = 54;
+pub const CARD_FEATURE_YORICK_DISCARDS: usize = 55;
+pub const CARD_FEATURE_LOYALTY_REMAINING: usize = 56;
+pub const CARD_FEATURE_BASE_XMULT: usize = 57;
+pub const CARD_FEATURE_TALLY: usize = 58;
+pub const CARD_FEATURE_RANK_ONEHOT_START: usize = 59;
+pub const CARD_FEATURE_SUIT_ONEHOT_START: usize = 72;
+pub const CARD_FEATURE_ENHANCEMENT_ONEHOT_START: usize = 76;
+pub const CARD_FEATURE_SEAL_ONEHOT_START: usize = 84;
 
 pub const CARD_FEATURE_NAMES: [&str; D_TOKEN] = [
     "face_down",
@@ -123,9 +145,51 @@ pub const CARD_FEATURE_NAMES: [&str; D_TOKEN] = [
     "t_chips",
     "bonus",
     "perma_bonus",
+    "held_h_size",
+    "held_d_size",
+    "hands_played_at_create",
+    "couponed",
+    "perma_debuff",
+    "queue_negative_removal",
+    "burnt_hand_progress",
+    "invis_rounds",
+    "caino_xmult_delta",
+    "yorick_discards_progress",
+    "loyalty_remaining",
+    "base_xmult_delta",
+    "runtime_tally_value",
+    "rank_onehot_0",
+    "rank_onehot_1",
+    "rank_onehot_2",
+    "rank_onehot_3",
+    "rank_onehot_4",
+    "rank_onehot_5",
+    "rank_onehot_6",
+    "rank_onehot_7",
+    "rank_onehot_8",
+    "rank_onehot_9",
+    "rank_onehot_10",
+    "rank_onehot_11",
+    "rank_onehot_12",
+    "suit_onehot_hearts",
+    "suit_onehot_diamonds",
+    "suit_onehot_clubs",
+    "suit_onehot_spades",
+    "enhancement_onehot_bonus",
+    "enhancement_onehot_mult",
+    "enhancement_onehot_wild",
+    "enhancement_onehot_glass",
+    "enhancement_onehot_steel",
+    "enhancement_onehot_stone",
+    "enhancement_onehot_gold",
+    "enhancement_onehot_lucky",
+    "seal_onehot_gold",
+    "seal_onehot_red",
+    "seal_onehot_blue",
+    "seal_onehot_purple",
 ];
 
-pub const GLOBAL_CONTEXT_FEATURE_NAMES: [&str; 115] = [
+pub const GLOBAL_CONTEXT_FEATURE_NAMES: [&str; 163] = [
     "interest_amount",
     "discount_percent",
     "inflation",
@@ -241,6 +305,54 @@ pub const GLOBAL_CONTEXT_FEATURE_NAMES: [&str; 115] = [
     "last_score_debuffed",
     "deck_size",
     "discard_size",
+    "challenge_none",
+    "challenge_0",
+    "challenge_1",
+    "challenge_2",
+    "challenge_3",
+    "challenge_4",
+    "challenge_5",
+    "challenge_6",
+    "challenge_7",
+    "challenge_8",
+    "challenge_9",
+    "challenge_10",
+    "challenge_11",
+    "challenge_12",
+    "challenge_13",
+    "challenge_14",
+    "challenge_15",
+    "challenge_16",
+    "challenge_17",
+    "challenge_18",
+    "challenge_19",
+    "win_ante",
+    "won",
+    "hands_played_total",
+    "bankrupt_at",
+    "hand_visible_0",
+    "hand_visible_1",
+    "hand_visible_2",
+    "hand_visible_3",
+    "hand_visible_4",
+    "hand_visible_5",
+    "hand_visible_6",
+    "hand_visible_7",
+    "hand_visible_8",
+    "hand_visible_9",
+    "hand_visible_10",
+    "hand_visible_11",
+    "consumable_usage_tarot",
+    "consumable_usage_planet",
+    "consumable_usage_spectral",
+    "consumable_usage_tarot_planet",
+    "consumable_usage_all",
+    "active_blind_is_boss",
+    "last_play_present",
+    "last_play_played_count",
+    "last_play_scoring_count",
+    "last_play_event_count",
+    "last_play_level",
 ];
 
 /// Static content-table descriptor width per center ID (AlphaDefect content table).
@@ -249,17 +361,15 @@ pub const D_CONTENT: usize = 32;
 /// Number of Balatro center catalog entries (plus 1 for pad/unknown at index 0).
 pub const CONTENT_ROWS: usize = NUM_CENTERS + 1;
 
-// Fixed token zone slices inside MAX_ENTITY_TOKENS = 255 (plus one Global Token = 256).
-//
-// The large consumable/Joker capacities account for legal Negative-card expansion. Entity actions
-// below use a shared token pointer, so increasing these capacities does not create one bespoke
-// action range per inventory slot.
+// The entity observation is a shared dynamic pool. These legacy zone sizes are kept only for
+// metadata/API compatibility; tokens are packed contiguously by kind and the actual offsets are
+// determined at encode time.
 pub const MAX_HAND_TOKENS: usize = 48;
 pub const MAX_JOKER_TOKENS: usize = 32;
 pub const MAX_CONSUMABLE_TOKENS: usize = 126;
 pub const MAX_SHOP_CARD_TOKENS: usize = 6;
 // A shop starts with one voucher; every held Voucher Tag can add another. The ordered held-tag
-// observation supports NUM_HELD_TAG_FEATURES entries, so 33 is the complete lossless bound.
+// observation supports NUM_HELD_TAG_FEATURES entries, so this is the configured lossless bound.
 pub const MAX_VOUCHER_TOKENS: usize = NUM_HELD_TAG_FEATURES + 1;
 pub const MAX_BOOSTER_TOKENS: usize = 4;
 pub const MAX_PACK_TOKENS: usize = 6;
@@ -269,10 +379,14 @@ pub const TOK_JOKER_START: usize = TOK_HAND_START + MAX_HAND_TOKENS; // 48
 pub const TOK_CONSUMABLE_START: usize = TOK_JOKER_START + MAX_JOKER_TOKENS; // 80
 pub const TOK_SHOP_CARD_START: usize = TOK_CONSUMABLE_START + MAX_CONSUMABLE_TOKENS; // 206
 pub const TOK_VOUCHER_START: usize = TOK_SHOP_CARD_START + MAX_SHOP_CARD_TOKENS; // 212
-pub const TOK_BOOSTER_START: usize = TOK_VOUCHER_START + MAX_VOUCHER_TOKENS; // 245
+// Shared-pool layout no longer reserves these slices. Keep the original offsets as compatibility
+// aliases for old diagnostics and schema names.
+pub const LEGACY_MAX_VOUCHER_TOKENS: usize = 33;
+pub const TOK_BOOSTER_START: usize = TOK_VOUCHER_START + LEGACY_MAX_VOUCHER_TOKENS; // 245
 pub const TOK_PACK_START: usize = TOK_BOOSTER_START + MAX_BOOSTER_TOKENS; // 249
-pub const MAX_ENTITY_TOKENS: usize = TOK_PACK_START + MAX_PACK_TOKENS; // 255
-pub const MAX_TOKENS: usize = MAX_ENTITY_TOKENS;
+// Shared-pool capacity is independent of the legacy compatibility offsets above.
+pub const MAX_TOKENS: usize = 255;
+pub const MAX_ENTITY_TOKENS: usize = MAX_TOKENS;
 
 // Token kind IDs.
 pub const KIND_PAD: i16 = 0;
@@ -300,7 +414,7 @@ pub const ACT_SKIP_PACK: usize = ACT_META_START + 6; // 1280
 pub const ACT_SORT_HAND_RANK: usize = ACT_META_START + 7; // 1281
 pub const ACT_SORT_HAND_SUIT: usize = ACT_META_START + 8; // 1282
 
-// Unified entity pointer action matrix: [entity action type][global token index].
+// Unified entity pointer action matrix: [entity action type][runtime token index].
 // Every range is MAX_TOKENS wide; only action IDs whose token is in the matching zone are legal.
 pub const ENTITY_ACTION_BUY_SHOP: usize = 0;
 pub const ENTITY_ACTION_BUY_AND_USE: usize = 1;
@@ -310,7 +424,10 @@ pub const ENTITY_ACTION_PICK_PACK: usize = 4;
 pub const ENTITY_ACTION_SELL_JOKER: usize = 5;
 pub const ENTITY_ACTION_SELL_CONSUMABLE: usize = 6;
 pub const ENTITY_ACTION_USE_CONSUMABLE: usize = 7;
-pub const NUM_ENTITY_ACTION_TYPES: usize = 8;
+pub const ENTITY_ACTION_TARGET_HAND: usize = 8;
+pub const ENTITY_ACTION_SWAP_JOKER_RIGHT: usize = 9;
+pub const ENTITY_ACTION_SWAP_HAND_RIGHT: usize = 10;
+pub const NUM_ENTITY_ACTION_TYPES: usize = 11;
 
 pub const ACT_ENTITY_ACTION_START: usize = ACT_META_START + 9;
 pub const ACT_BUY_SHOP_START: usize = ACT_ENTITY_ACTION_START + ENTITY_ACTION_BUY_SHOP * MAX_TOKENS;
@@ -331,13 +448,17 @@ pub const ACT_USE_CONSUMABLE_START: usize =
 pub const ACT_ENTITY_ACTION_END: usize =
     ACT_ENTITY_ACTION_START + NUM_ENTITY_ACTION_TYPES * MAX_TOKENS;
 
-// Pure-RL learned ordering actions: adjacent swaps cover all permutations.
-pub const ACT_SWAP_JOKER_RIGHT_START: usize = ACT_ENTITY_ACTION_END;
-pub const ACT_SWAP_HAND_RIGHT_START: usize = ACT_SWAP_JOKER_RIGHT_START + (MAX_JOKER_TOKENS - 1);
+// Compatibility names point at the corresponding entity-action group. The token component is the
+// runtime token index, not a local Hand/Joker slot.
+pub const ACT_SWAP_JOKER_RIGHT_START: usize =
+    ACT_ENTITY_ACTION_START + ENTITY_ACTION_SWAP_JOKER_RIGHT * MAX_TOKENS;
+pub const ACT_SWAP_HAND_RIGHT_START: usize =
+    ACT_ENTITY_ACTION_START + ENTITY_ACTION_SWAP_HAND_RIGHT * MAX_TOKENS;
+pub const ACT_TARGET_CARD_START: usize =
+    ACT_ENTITY_ACTION_START + ENTITY_ACTION_TARGET_HAND * MAX_TOKENS;
 
-// Consumable / pack card-targeting sub-phase (48 targets + Confirm + Cancel).
-pub const ACT_TARGET_CARD_START: usize = ACT_SWAP_HAND_RIGHT_START + (MAX_HAND_TOKENS - 1);
-pub const ACT_CONFIRM_TARGET: usize = ACT_TARGET_CARD_START + MAX_HAND_TOKENS;
+// Target control actions follow the complete entity-action matrix.
+pub const ACT_CONFIRM_TARGET: usize = ACT_ENTITY_ACTION_END;
 pub const ACT_CANCEL_TARGET: usize = ACT_CONFIRM_TARGET + 1;
 
 pub const ACTION_DIM: usize = ACT_CANCEL_TARGET + 1;
@@ -348,7 +469,7 @@ pub const fn entity_action_id(entity_action: usize, token_index: usize) -> usize
 }
 
 const _: () = assert!(MAX_TOKENS == 255);
-const _: () = assert!(ACTION_DIM == 3451);
+const _: () = assert!(ACTION_DIM == 4090);
 
 /// One canonical 1..=5 card subset within `0..HAND_WINDOW`.
 #[derive(Clone, Copy, Debug)]

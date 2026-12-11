@@ -1,4 +1,4 @@
-"""From-scratch 300M-step v10 PPO curriculum for Six Transformer Rep."""
+"""From-scratch 300M-step v11 shared-entity-pool PPO curriculum."""
 
 from __future__ import annotations
 
@@ -139,6 +139,10 @@ def stage_config(stage: int, run_dir: Path, *, seed: int) -> TrainConfig:
         max_grad_norm=1.0,
         lr_muon=lr_muon,
         lr_adam=lr_adam,
+        # Every stage begins with a zero-LR update, then rises linearly to its target LR over
+        # ten nominal warmup increments (0, 10%, ..., 90%, then 100%). At 40K decisions per
+        # PPO update this spends 400K decisions warming up before the first full-rate update.
+        lr_warmup_updates=10,
         ema_decay=0.995,
         run_dir=str(run_dir),
         log_every=1,
@@ -220,7 +224,7 @@ def run_curriculum(run_dir: Path) -> None:
         existing = json.loads(config_path.read_text(encoding="utf-8"))
         if existing != schedule_json:
             raise ValueError(
-                f"existing curriculum config at {config_path} does not match v10; "
+                f"existing curriculum config at {config_path} does not match v11; "
                 "choose a new run directory"
             )
     config_path.write_text(json.dumps(schedule_json, indent=2) + "\n", encoding="utf-8")
@@ -306,7 +310,7 @@ def main() -> None:
     parser.add_argument(
         "--run-dir",
         type=Path,
-        default=Path("runs/Six_Tranformer_Rep-v10-dynamic-20261211"),
+        default=Path("runs/Six_Tranformer_Rep-v11-shared-20261211"),
     )
     run_curriculum(parser.parse_args().run_dir)
 

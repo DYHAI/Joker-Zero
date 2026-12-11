@@ -8,14 +8,9 @@ import torch
 
 from prnt.env import (
     ACTION_DIM,
-    MAX_TOKENS,
-    TOK_BOOSTER_START,
-    TOK_CONSUMABLE_START,
-    TOK_HAND_START,
-    TOK_JOKER_START,
-    TOK_PACK_START,
-    TOK_SHOP_CARD_START,
-    TOK_VOUCHER_START,
+    KIND_CONSUMABLE,
+    KIND_HAND,
+    KIND_JOKER,
     FastBalatroVecEnv,
 )
 from prnt.llm6_arch.curriculum import (
@@ -25,14 +20,10 @@ from prnt.llm6_arch.curriculum import (
     validate_schedule,
 )
 from prnt.llm6_arch.model import (
-    BOOSTER_TYPE,
     CONSUMABLE_TYPE,
     HAND_TYPE,
     JOKER_TYPE,
     NUM_ENTITY_TYPES,
-    PACK_TYPE,
-    SHOP_TYPE,
-    VOUCHER_TYPE,
     LLMStableLoopNet,
     RMSNorm,
     StableTransformerBlock,
@@ -89,23 +80,16 @@ def test_llm6_forward_backward_relation_bias_and_metadata() -> None:
     assert all(bool(torch.isfinite(output).all()) for output in outputs)
 
     assert model.relation_bias.shape == (cfg.n_heads, NUM_ENTITY_TYPES, NUM_ENTITY_TYPES)
-    assert model._build_relation_bias(torch.float32).shape == (
+    type_ids = torch.tensor([0, KIND_HAND, KIND_JOKER, KIND_CONSUMABLE], dtype=torch.long)
+    assert model._build_relation_bias(torch.float32, type_ids).shape == (
         1,
         cfg.n_heads,
-        MAX_TOKENS + 1,
-        MAX_TOKENS + 1,
+        4,
+        4,
     )
-    types = model.entity_type_ids
-    assert types[0] == 0
-    assert bool((types[1 + TOK_HAND_START : 1 + TOK_JOKER_START] == HAND_TYPE).all())
-    assert bool((types[1 + TOK_JOKER_START : 1 + TOK_CONSUMABLE_START] == JOKER_TYPE).all())
-    assert bool(
-        (types[1 + TOK_CONSUMABLE_START : 1 + TOK_SHOP_CARD_START] == CONSUMABLE_TYPE).all()
-    )
-    assert bool((types[1 + TOK_SHOP_CARD_START : 1 + TOK_VOUCHER_START] == SHOP_TYPE).all())
-    assert bool((types[1 + TOK_VOUCHER_START : 1 + TOK_BOOSTER_START] == VOUCHER_TYPE).all())
-    assert bool((types[1 + TOK_BOOSTER_START : 1 + TOK_PACK_START] == BOOSTER_TYPE).all())
-    assert bool((types[1 + TOK_PACK_START : 1 + MAX_TOKENS] == PACK_TYPE).all())
+    assert model.kind_entity_type_ids[KIND_HAND] == HAND_TYPE
+    assert model.kind_entity_type_ids[KIND_JOKER] == JOKER_TYPE
+    assert model.kind_entity_type_ids[KIND_CONSUMABLE] == CONSUMABLE_TYPE
 
     loss = (
         torch.logsumexp(logits, dim=-1).mean()

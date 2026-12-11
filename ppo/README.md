@@ -1,261 +1,271 @@
 <p align="center">
-  <img src="assets/logo.png" width="220" alt="PRNT logo: a purple pixel-art joker card">
+  <img src="assets/logo.png" width="220" alt="Joker-Zero logo">
 </p>
 
-<h1 align="center">PRNT</h1>
+# Joker-Zero
 
-> **BalatroAI handoff note:** this directory is based on the MIT-licensed
-> [PRNT](https://github.com/njiedev/PRNT) project and keeps its training/evaluation machinery.
-> The 311M-step, all-deck results below are **upstream PRNT's published results**, not results
-> reproduced by this repository. This repository is currently advancing **Blue Deck
-> (`b_blue`)** through White, Red, Green, Black, Blue, Purple, Orange, and Gold Stakes. Use GitHub Releases for the
-> exact `.pt` checkpoint that pairs with the Mac live setup.
+Joker-Zero is a pure-RL Balatro agent built on the Rust `jackdaw` simulator and PyTorch. It
+treats one model as a policy over every public game entity: Hand cards, Jokers, consumables,
+shop cards, Vouchers, Boosters, pack choices, Blind choices, Tags, and the public deck set.
 
-## Six Transformer v10 architecture
+Joker-Zero is **inspired by [PRNT](https://github.com/njiedev/PRNT)** and borrows selected
+Entity Transformer, all-deck training, and two-timescale PPO ideas from that MIT-licensed project.
+It is an independent implementation, not an official PRNT reproduction and not a claim about
+every historical PRNT branch.
 
-The diagrams below document the v10 model implementation and observation schema. They show the
-255-slot entity capacity with dynamic token buckets, structured global and run-condition encodings,
-exact play
-previews, the `1 prelude + 4 shared core blocks x 2 loops + 1 coda` transformer, and the separate
-tactical and macro critic heads.
+The formal v11 run starts from scratch for 300 million environment decisions. It uses all 15
+standard decks through the eight-stake curriculum. No production stage uses lookahead search,
+scripted Joker ordering, saved-state Boss Practice, or plateau LR decay.
 
-### English
+## Architecture
 
-![Joker-Zero v10 English architecture diagram](docs/assets/six_transformer_v10_architecture.png)
+![Joker-Zero v11 English architecture diagram](docs/assets/six_transformer_v11_architecture.png)
 
-### 中文版
+The formal entry point is `Six_Tranformer_Rep`:
 
-![Joker-Zero v10 中文模型结构图](docs/assets/six_transformer_v10_architecture_zh.png)
+- six physical Entity Transformer blocks;
+- `1 prelude + 4 parameter-shared recurrent core blocks x 2 passes + 1 coda`;
+- `d_model=256`, four attention heads, `d_ff=672`, and `d_subset=64`;
+- 7,921,368 trained parameters;
+- 2,284 global values: 435 core values, 255 deck records x 7 features, and 64 ordered Tags;
+- one shared 255-entity pool with 88 dynamic features per entity;
+- 4,090 actions through a shared `(action type, runtime token)` pointer head;
+- exact 637-subset play/discard previews and separate tactical/macro HL-Gauss critics.
 
-## BalatroAI Blue Deck checkpoints
+See [`docs/OBSERVATION_SEMANTICS.md`](docs/OBSERVATION_SEMANTICS.md) and
+[`docs/JOKER_ZERO_DESIGN.md`](docs/JOKER_ZERO_DESIGN.md) for the complete state contract and the
+design differences from PRNT.
 
-Gold Stake training selected the best checkpoint at global step 94,797,824 using fixed paired
-seeds, EMA weights, and greedy actions:
+## v11 representation audit
 
-| Checkpoint | White | Red | Green | Black | Blue | Purple | Orange | Gold |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Blue/White | 78.20% | 67.40% | 33.00% | 24.40% | 23.40% | 6.20% | 2.40% | 0.40% |
-| Blue/Red | 88.40% | 82.60% | 52.00% | 39.40% | 33.80% | 10.00% | 2.00% | 0.40% |
-| Blue/Green | 91.60% | 87.40% | 64.20% | 43.20% | 40.60% | 14.60% | 6.20% | 1.00% |
-| Blue/Black | 87.80% | 82.80% | 62.20% | 56.80% | 50.40% | 22.20% | 8.80% | 1.80% |
-| Blue/Blue | 92.60% | 86.00% | 63.00% | 57.40% | 52.60% | 26.20% | 10.40% | 3.80% |
-| Blue/Purple | 90.20% | 87.00% | 63.20% | 56.20% | 52.60% | 30.20% | 12.80% | 4.00% |
-| Blue/Orange | **88.40%** | **82.60%** | **62.20%** | **55.00%** | **53.00%** | **29.00%** | **18.40%** | 7.80% |
-| **Blue/Gold** | 86.00% | 81.40% | 58.20% | 52.80% | 51.00% | 25.60% | 18.00% | **9.00%** |
+The public `player_view` audit removed the final inherited entity-zone caps and added the fields
+that were missing from the model:
 
-| Checkpoint | White TEST-1000 | Red TEST-1000 | Green TEST-1000 | Black TEST-1000 | Blue TEST-1000 | Purple TEST-1000 | Orange TEST-1000 | Gold TEST-1000 |
-| :--- | ---: | ---: | ---: | ---: | ---: | ---: | ---: | ---: |
-| Blue/Purple | 89.60% | 83.60% | 61.00% | 53.70% | 48.70% | 26.10% | 11.80% | 4.10% |
-| Blue/Orange | **88.40%** | **81.90%** | **57.50%** | **53.00%** | **47.30%** | **24.20%** | **15.00%** | 4.70% |
-| **Blue/Gold** | 86.20% | 79.00% | 55.30% | 49.90% | 45.20% | 21.70% | 14.90% | **7.80%** |
+- all three Blind choices, states, target scores, Tags, and Orbital Tag hands;
+- cumulative Tarot/Planet/Spectral/Tarot-Planet/All usage, including Fortune Teller's Tarot
+  counter;
+- challenge category, win target/state, total hands played, bankruptcy line, and all 12
+  poker-hand visibility flags;
+- face-down-safe shape, sellability, shaking, and forced-selection fields;
+- Perishable presence and remaining rounds as separate non-overlapping features;
+- all three numeric `ability.extra` values plus the explicit runtime fields required by
+  Invisible, Yorick, Loyalty, Caino, Pillar, and related cards;
+- a 255-record public deck multiset and 64 ordered held Tags.
 
-### Looped Entity Transformer
+Hand is modeled as a set. Joker order remains explicit because Blueprint, Brainstorm,
+Ceremonial Dagger, and trigger order depend on it. Face-down identities, hidden draw order, RNG
+state, and future shop/pack contents never enter the input.
 
-`LoopBalatroEntityNet` reuses the original four-layer trunk without adding parameters.
-The active Blue/Gold experiment resumes at step 154,632,192 with fixed
-`min_loops=max_loops=4` and trains to 300,000,000 steps. The prelude runs once while the
-two-block recurrent core and coda run each loop, giving `1 + 3r` layer applications:
-7 at loop=2 and 13 at loop=4.
+The shared entity pool removes the old “6 shop / 33 Voucher / 4 Booster / 6 Pack” assumptions.
+Rust legality masks and the live BalatroBot filter now map every legal local index from the
+actual current area size. Observation or entity capacity overflow fails loudly instead of
+silently truncating a legal state.
 
-The looped checkpoint records its architecture in `model_experiment.json`, and both
-`live_steam` and `eval_matrix` use that metadata when loading the model. The complete
-training manifest is in
-[`../loop-reasoning/configs/blue-gold-loop4.json`](../loop-reasoning/configs/blue-gold-loop4.json).
-The loop=4 checkpoint remains experimental until its frozen TEST-1000 run completes.
+## Dynamic tokens with stable microbatch safety
 
-The released [Blue Deck Gold Stake checkpoint](https://github.com/DYHAI/BalatroAI/releases/tag/model-blue-gold-best)
-includes the full resume `.pt`, training/evaluation metadata, SHA-256, and 8x8 paired evaluation
-reports. DEV-500 is used for checkpoint selection; TEST-1000 is a frozen stage milestone and is
-not reused for tuning. Gold improves the target Gold Stake by 3.10 percentage points on
-TEST-1000 (`p=0.0002444`), while Red falls by 2.90 percentage points (`p=0.03607`). The earlier
-[Orange checkpoint](https://github.com/DYHAI/BalatroAI/releases/tag/model-blue-orange-best)
-remains available for comparison.
+Active entities are packed by `tok_kind`, prepended with one Global Token, and padded to:
 
-Cross-stage tooling:
-
-```bash
-uv run python scripts/cross_stage_eval.py \
-  --baseline runs/ppo-stage2-blue-white/latest.pt \
-  --candidate runs/ppo-blue-stage-s2-red/latest.pt \
-  --baseline-label white --candidate-label red \
-  --back b_blue --stakes 1,2 --split DEV-500 \
-  --out runs/ppo-blue-stage-s2-red/cross-white-red-dev500.json
-
-uv run python scripts/eval_model_matrix.py \
-  --model white=runs/ppo-stage2-blue-white/latest.pt \
-  --model red=runs/ppo-blue-stage-s2-red/latest.pt \
-  --back b_blue --stakes 1,2 --split DEV-500 \
-  --out runs/ppo-blue-stage-s2-red/final-white-red-dev500.json
+```text
+12 / 16 / 24 / 32 / 48 / 64 / 80 / 96 / 116 / 128 / 160 / 192 / 224 / 256
 ```
 
-Evaluation dimensions are dynamic rather than fixed at 3x3. Add one `--model` per training
-stage and extend `--stakes` to the new target; `eval_model_matrix.py` evaluates any N checkpoints
-by M stakes and performs paired comparisons on the same seeds.
+PPO groups each minibatch by exact bucket and uses the matching microbatch:
 
-Expensive cells are content-addressed in `eval-cache/`. The cache key includes the checkpoint
-SHA-256, deck, stake, split, seed count/hash, EMA-vs-raw weights, and evaluator settings. Re-running
-with the same inputs only loads cached cells; a changed checkpoint or evaluation setting produces
-a new key. Existing reports can seed the cache without replaying games:
-
-```bash
-uv run python scripts/import_eval_cache.py \
-  models/blue-green-three-stage-dev500.json \
-  models/blue-green-three-stage-test1000.json
+```text
+896 / 896 / 896 / 896 / 896 / 768 / 640 / 512 / 512 / 448 / 256 / 160 / 112 / 80
 ```
 
-Both `eval_model_matrix.py` and `cross_stage_eval.py` use `eval-cache/` by default. Use
-`--cache-dir PATH` to relocate it, `--refresh-cache` to recompute selected cells, or `--no-cache`
-for a clean run.
+Measured on the final RTX 5060 Ti verification machine:
 
-<p align="center"><b>Pure reinforcement learning agent for Balatro (Rust + PyTorch).</b></p>
+| Active sequence | Microbatch | Peak reserved | Compiled PPO throughput |
+| ---: | ---: | ---: | ---: |
+| 12 | 896 | 3.78 GiB | 8,510 states/s |
+| 116 | 512 | 8.66 GiB | 937 states/s |
+| 256 | 80 | 3.12 GiB | 232 states/s |
 
-Upstream PRNT plays all 15 decks and 8 stakes (every Joker, consumable, voucher, and boss) using a
-4.4M-parameter transformer trained with PPO for 311M steps on an RTX 4060 laptop GPU (~20 hours).
-It does not use scripted heuristics, a Joker-ordering solver, or lookahead search at play time.
+## Curriculum and deck mixing
 
-<p align="center">
-  <img src="assets/gold_stake.png" width="49%" alt="Gold Stake win rates: PRNT 17.7%, PRNT at 250M steps 16.8%, AnteZero v0.2 12.0%, LLMs untested">
-  <img src="assets/white_stake.png" width="49%" alt="White Stake win rates: AnteZero 94%, PRNT 93%, Michael-OvO 70%, Gemini 3 Pro 60%, BalatroNET 48%, Gemini 3 Flash 33%, GPT-5.2 19%, Claude Opus 4.5 13%, taggarttufte 2.4%">
-</p>
+Every PPO update contains `160 environments x 250 rollout steps = 40,000` decisions.
 
-## Results
+| Stage | Stake mixture | Train until | Muon / Adam LR | Evaluation |
+| --- | --- | ---: | ---: | ---: |
+| White | 100% White | 10M | `1e-3 / 5e-4` | every 50 updates |
+| Red | 90% Red + 10% White | 20M | `5e-4 / 2.5e-4` | every 50 |
+| Green | 90% Green + 10% White-Red | 30M | `3e-4 / 1.5e-4` | every 50 |
+| Black | 90% Black + 10% White-Green | 40M | `2.5e-4 / 1.25e-4` | every 50 |
+| Blue | 90% Blue + 10% White-Black | 50M | `2.5e-4 / 1.25e-4` | every 50 |
+| Purple | 90% Purple + 10% White-Blue | 60M | `1.25e-4 / 6.25e-5` | every 50 |
+| Orange | 90% Orange + 10% White-Purple | 70M | `1.25e-4 / 6.25e-5` | every 50 |
+| Gold | 90% Gold + 10% uniform White-Orange | 300M | `1.25e-4 / 6.25e-5` | every 250 |
 
-Evaluated on held-out seeds, averaged across all 15 decks:
+“90% Orange + 10% White-Purple” means each reset has a 90% chance of the current target Stake
+and a 10% chance distributed uniformly over every easier Stake. The exact sampler is discrete:
+for example, stage 7 uses 63 Orange samples and one sample from each of White through Purple in
+its 70-entry stake table. The 90/10 mix prevents catastrophic forgetting while keeping the
+current Stake dominant.
 
-| Difficulty | Games played | Win rate |
-| :--- | ---: | ---: |
-| Gold Stake (hardest) | 3,000 | **17.7%** ± 1.4% |
-| White Stake (easiest) | 1,500 | **92.9%** ± 1.3% |
+All 15 decks are independently sampled uniformly at every reset, including automatic resets
+after an episode. Deck and Stake are sampled separately. Evaluation still reports every deck
+separately on fixed DEV-500 seeds.
 
-- [AnteZero](https://github.com/namecallfilter/antezero) (the previous best pure-RL result across
-  all 15 decks) wins 12.0% on Gold Stake after 8.7B steps. PRNT reaches 17.7% in 311M steps (~28×
-  fewer).
-- Inference runs on CPU (4.4M parameters).
-- In Endless Mode, it has reached Ante 12 despite only being trained through Ante 8.
+### Stage LR warmup
 
-<details>
-<summary>Gold Stake win rate by deck</summary>
+Every new stage starts with a zero-LR PPO update and then ramps linearly to its scheduled LR:
 
-| Deck | Win rate | Deck | Win rate | Deck | Win rate |
-| :--- | ---: | :--- | ---: | :--- | ---: |
-| Yellow | 32.0% | Magic | 20.5% | Erratic | 14.0% |
-| Blue | 29.0% | Abandoned | 19.5% | Anaglyph | 10.5% |
-| Ghost | 25.0% | Checkered | 17.0% | Painted | 9.0% |
-| Zodiac | 24.5% | Nebula | 14.5% | Plasma | 7.0% |
-| Green | 23.5% | Red | 14.0% | Black | 5.0% |
+```text
+stage transition -> 0% -> 10% -> 20% -> 30% -> 40% -> 50% -> 60% -> 70% -> 80% -> 90% -> 100%
+```
 
-</details>
+This is one zero-rate update plus ten nominal warmup increments, or 400K decisions at 40K
+decisions/update. Resuming an interrupted stage preserves `warmup_updates_done`; crossing a
+stage boundary resets it to zero. The optimizer state is retained, so the warmup smooths
+re-engagement without discarding accumulated momentum.
 
-<details>
-<summary>About the other numbers in the charts</summary>
+## Training algorithm
 
-Other projects measure things differently, so the charts are a rough comparison:
+- Pure PPO with two-timescale tactical/macro value heads and SMDP GAE.
+- Muon for hidden 2D Transformer matrices; AdamW for embeddings, norms, adapters, semantic
+  projections, attention priors, and output heads.
+- Two PPO epochs, 8,192-decision minibatch, clip `0.2`, target KL `0.025`, max grad norm `1.0`.
+- Milestone reward: blind clears, Boss bonus, terminal win reward, and a bounded terminal
+  progress signal.
+- EMA evaluation and atomic, fsynced checkpoints containing policy, EMA, both optimizers, global
+  step, evaluation state, plateau state, and LR-warmup state.
 
-- **AnteZero** averages all 15 decks, like PRNT.
-- **Everyone else** only plays the Red Deck.
-- **LLM** scores come from [BalatroBench](https://balatrobench.com), about 15 games each, so they
-  can be off by ±25 points. No LLM has been tested on Gold Stake.
-- **BalatroAI** reports 22.8% on Gold Stake (Red Deck only) but uses hand-written solvers to order
-  cards and Jokers, so it isn't included. PRNT gets 14.0% on Red Deck Gold Stake without one.
+## Run
 
-</details>
-
-## How it works
-
-- **Simulator:** Wraps [jackdaw](https://github.com/TylerFlar/jackdaw-balatro) (a Rust
-  implementation of Balatro's rules) in a parallel environment running ~4,200 steps/sec across 512
-  envs.
-- **Observation:** Cards, Jokers, shop state, money, blinds, and exact score previews for legal
-  plays (with face-down cards hidden) so the policy doesn't have to memorize Balatro's scoring
-  table from scratch.
-- **Actions:** Play or discard card subsets, buy/sell/use shop and pack items, skip blinds, and
-  swap Jokers or hand cards left/right so the policy learns ordering directly.
-- **Architecture:** 4-layer Entity Transformer (`d_model=256`, 4.4M parameters) that embeds each
-  card, Joker, and shop item as a separate token.
-- **Training:** Two-timescale PPO (Muon + AdamW) rewarded for clearing blinds and winning Ante 8.
-  In-round (tactical) and shop/blind (macro) decisions use separate value heads and GAE streams so
-  early shop choices still get credit for late-ante wins.
-
-## Getting started
-
-You need [uv](https://docs.astral.sh/uv/), Rust 1.88 or newer, Python 3.12, Git, and a working
-C/C++ linker toolchain such as `build-essential`. The first `uv sync` needs network access to PyPI
-and the pinned `jackdaw-balatro` GitHub dependency.
-
-The v10 per-bucket microbatch schedule is measured for a 16 GB NVIDIA GPU. It keeps 896 for the
-12-48 token buckets and reduces the long-tail buckets to 768/640/512/512/448/256/160/112/80.
-Reserve at least 32 GB system RAM and roughly 30 GB of disk for the environment, build files,
-checkpoints, and logs.
+Requirements: Python 3.12, `uv`, Rust 1.88+, and a working C/C++ toolchain.
 
 ```bash
 git clone https://github.com/DYHAI/Joker-Zero.git
 cd Joker-Zero/ppo
-uv sync        # builds the simulator and installs everything
-uv run pytest  # runs the tests (about 20 seconds)
-```
+uv sync
+uv run pytest
 
-### Train
-
-```bash
 uv run python -m prnt.Six_Tranformer_Rep.curriculum \
-  --run-dir runs/Six_Tranformer_Rep-v10-dynamic-20261211
+  --run-dir runs/Six_Tranformer_Rep-v11-shared-20261211
 ```
 
-This starts the formal from-scratch curriculum: all 15 decks progress through White, Red, Green,
-Black, Blue, Purple, Orange, and Gold for 300M decisions. The Muon/Adam schedule follows PRNT:
-`1e-3/5e-4` in White, decaying to `1.25e-4/6.25e-5` by Purple-Gold. Saved-state late-Ante replay
-and Boss Practice are disabled.
-
-### Evaluate
+Evaluate:
 
 ```bash
-uv run python scripts/eval_matrix.py runs/Six_Tranformer_Rep-v10-dynamic-20261211/latest.pt --no-ema \
+uv run python scripts/eval_matrix.py \
+  runs/Six_Tranformer_Rep-v11-shared-20261211/latest.pt --no-ema \
   --split final --stake-seeds 0 --deck-seeds 100 --gold-deck-seeds 200
 ```
 
-This plays every deck on White and Gold Stake using the same held-out seeds as the results above.
-
-### Watch it play
+Watch training:
 
 ```bash
-uv run python -m prnt.dashboard   # open http://127.0.0.1:8770
+uv run python scripts/training_dashboard/server.py \
+  --run-dir runs/Six_Tranformer_Rep-v11-shared-20261211 --port 8772
 ```
 
-The dashboard shows training progress live and can replay any game move by move.
+## Credits and license
 
-PRNT can also play the real game through the [BalatroBot](https://github.com/coder/balatrobot)
-mod. Install the mod, open Balatro, then run
-`uv run python -m prnt.live_steam --checkpoint runs/stage1/latest.pt`.
-
-## Project layout
-
-```text
-crates/balatro-fast/   Rust parallel environment and observation encoder
-src/prnt/
-  env.py               Python interface to the Rust games
-  model.py             The neural network
-  loop_model.py        Parameter-identical recurrent depth wrapper
-  train.py, ppo.py     Training
-  train_loop.py        Fixed or adaptive loop training entrypoint
-  evaluate.py          Testing on held-out games
-  seeds.py             Fixed sets of game seeds for fair testing
-  dashboard.py         Web dashboard (with replay.py and dashboard_static/)
-  live_steam.py        Playing the real game through BalatroBot
-  boss_practice.py     Experiment that didn't help (off by default)
-  search.py            Experiment that didn't help (off by default)
-scripts/               Evaluation, benchmarks, and chart rendering
-tests/                 Tests
-```
-
-## Credits
-
-- [jackdaw](https://github.com/TylerFlar/jackdaw-balatro) by TylerFlar provides the game engine.
-- [*AlphaDefect*](https://arxiv.org/abs/2611.31076) inspired the training method.
-- [AnteZero](https://github.com/namecallfilter/antezero) set the benchmark PRNT compares against.
-
-## License
+- [PRNT](https://github.com/njiedev/PRNT) is the MIT-licensed inspiration for the all-deck
+  Entity Transformer and two-timescale PPO direction.
+- [jackdaw](https://github.com/TylerFlar/jackdaw-balatro) provides the pinned Rust Balatro
+  engine.
+- AlphaDefect inspired parts of the Entity-Transformer RL design.
+- Joker-Zero is not affiliated with LocalThunk or Playstack.
 
 MIT. See [LICENSE](LICENSE).
 
-PRNT is an independent project and is not affiliated with LocalThunk or Playstack, who make
-Balatro.
+---
+
+# Joker-Zero 中文说明
+
+Joker-Zero 是一个基于 Rust `jackdaw` 模拟器和 PyTorch 的纯强化学习 Balatro 智能体。模型把
+手牌、Joker、消耗牌、商店卡牌、Voucher、Booster、卡包候选、盲注选择、Tag 和公开牌组集合
+统一建模为游戏实体，不使用运行时脚本规则、Joker 排序求解器或前瞻搜索。
+
+本项目**受到 [PRNT](https://github.com/njiedev/PRNT) 启发**，借鉴了其 MIT 许可下的 Entity
+Transformer、全牌组训练和双时间尺度 PPO 思路。Joker-Zero 是独立实现，并非 PRNT 的官方复刻。
+
+## 模型结构
+
+![Joker-Zero v11 中文模型结构图](docs/assets/six_transformer_v11_architecture_zh.png)
+
+- 6 个独立实体 Transformer Block：`1 Prelude + 4 个参数共享循环核心 × 2 次 + 1 Coda`；
+- `d_model=256`、4 个注意力头、`d_ff=672`、`d_subset=64`；
+- 7,921,368 个可训练参数；
+- 全局输入 2,284 维：435 个核心状态、255 条牌组记录 × 7 特征、64 个有序 Tag；
+- 单一共享 255 实体池，每个实体 88 个动态特征；
+- 4,090 个动作，使用“动作类型 × 运行时 Token 指针”的统一输出；
+- 637 个出牌子集精确预览，以及独立的战术价值头和宏观价值头。
+
+### 相比 PRNT 的主要创新
+
+1. **循环六块 Transformer**：物理参数仍是 6 个 Block，但 4 个核心 Block 重复两次，实际执行
+   10 个 Block pass，并在第二轮重新注入 Prelude 表示。
+2. **更大的公开观测**：补全三个盲注完整选择、状态、目标分、Tag、Orbital 手牌、经济状态、
+   手牌等级和可见性、累计消耗牌使用数、公开牌组多重集等。
+3. **共享动态实体池**：不再预分配手牌/Joker/消耗牌/商店区域，避免旧区域上限误屏蔽合法动作。
+4. **88 维卡牌语义**：易腐存在性和剩余回合分离；补齐 runtime tally、额外数值、结算历史、
+   Sticker、One-hot Rank/Suit/Enhancement/Seal 等字段。
+5. **动态 Token 桶**：小状态用大 microbatch，大状态自动使用更小 microbatch，兼顾速度和显存。
+6. **严格公开信息边界**：隐藏牌序、RNG、未来商店内容和背面牌身份永不进入输入。
+
+完整观测契约见 [`docs/OBSERVATION_SEMANTICS.md`](docs/OBSERVATION_SEMANTICS.md)，创新与工程差异见
+[`docs/JOKER_ZERO_DESIGN.md`](docs/JOKER_ZERO_DESIGN.md)。
+
+## 课程训练与 15 牌组混训
+
+每个 PPO update 固定为 `160 环境 × 250 rollout 步 = 40,000 决策`。模型从零开始，依次完成：
+
+| 阶段 | Stake 采样 | 训练到 | Muon / Adam 学习率 | 评估/保存 |
+| --- | --- | ---: | ---: | ---: |
+| White | 100% White | 10M | `1e-3 / 5e-4` | 每 50 updates |
+| Red | 90% Red + 10% White | 20M | `5e-4 / 2.5e-4` | 每 50 |
+| Green | 90% Green + 10% White-Red | 30M | `3e-4 / 1.5e-4` | 每 50 |
+| Black | 90% Black + 10% White-Green | 40M | `2.5e-4 / 1.25e-4` | 每 50 |
+| Blue | 90% Blue + 10% White-Black | 50M | `2.5e-4 / 1.25e-4` | 每 50 |
+| Purple | 90% Purple + 10% White-Blue | 60M | `1.25e-4 / 6.25e-5` | 每 50 |
+| Orange | 90% Orange + 10% White-Purple | 70M | `1.25e-4 / 6.25e-5` | 每 50 |
+| Gold | 90% Gold + 10% White-Orange 均匀 | 300M | `1.25e-4 / 6.25e-5` | 每 250 |
+
+“90% Orange + 10% White–Purple”表示每次 reset 有 90% 概率使用当前目标 Orange Stake，剩余
+10% 在所有更简单 Stake 之间均匀分配。例如第 7 阶段使用 63 个 Orange 与 White、Red、Green、
+Black、Blue、Purple 各一个，共 70 个 Stake 采样项。这样既能专注当前难度，也能减少灾难性遗忘。
+
+全部 8 个阶段都同时混训 15 个标准牌组。每次 reset 独立均匀抽样牌组，再独立按当前阶段抽样
+Stake；阶段开始时只恢复上一阶段的 `latest.pt`，不会从更早实验的权重继续训练。
+
+### 阶段切换学习率 warmup
+
+每次进入新阶段，学习率先归零，然后线性上升：
+
+```text
+阶段切换 -> 0% -> 10% -> 20% -> 30% -> 40% -> 50% -> 60% -> 70% -> 80% -> 90% -> 100%
+```
+
+即 1 个零学习率 update，加上 10 个增量 update；在每 update 40,000 决策下共 warmup 40 万决策。
+同一阶段断点续训会保留已完成 warmup 进度；切换阶段则重新从零开始。优化器动量不会重置，
+因此既保持策略连续，又避免突然用目标学习率冲击新 Stake 数据。
+
+## 训练、验证与复现
+
+```bash
+git clone https://github.com/DYHAI/Joker-Zero.git
+cd Joker-Zero/ppo
+uv sync
+uv run pytest
+
+uv run python -m prnt.Six_Tranformer_Rep.curriculum \
+  --run-dir runs/Six_Tranformer_Rep-v11-shared-20261211
+```
+
+训练过程会保存：
+
+- `latest.pt`、`best.pt`、周期评估权重和阶段最终权重；
+- Policy、EMA、Muon、AdamW、全局 step、update index、评估状态和 warmup 状态；
+- `metrics.jsonl`、`diagnostics.jsonl`、课程 manifest 与完整 `curriculum_config.json`；
+- 15 牌组分别评估结果及失败原因分组。
+
+权重使用临时文件、`fsync` 和原子替换写入。Boss Practice、远后期状态回放和 plateau 降学习率
+在所有正式阶段均关闭。
+
+## 许可证
+
+MIT。Joker-Zero 与 LocalThunk、Playstack 无关联。

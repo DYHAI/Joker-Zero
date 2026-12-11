@@ -10,8 +10,8 @@ The formal entry point is:
 ```bash
 cd ppo
 nohup .venv/bin/python -m prnt.Six_Tranformer_Rep.curriculum \
-  --run-dir runs/Six_Tranformer_Rep-v10-dynamic-20261211 \
-  > runs/Six_Tranformer_Rep-v10-dynamic-20261211.log 2>&1 &
+  --run-dir runs/Six_Tranformer_Rep-v11-shared-20261211 \
+  > runs/Six_Tranformer_Rep-v11-shared-20261211.log 2>&1 &
 ```
 
 The curriculum refuses incompatible or pre-audit checkpoints through model/schema metadata.
@@ -21,15 +21,14 @@ The curriculum refuses incompatible or pre-audit checkpoints through model/schem
 - Six distinct Entity Transformer blocks: one prelude, four recurrent core blocks, one coda.
 - Recurrent core executed twice: `1 + 4 * 2 + 1 = 10` effective block passes.
 - `d_model=256`, `n_heads=4`, `d_ff=672`, `d_subset=64`.
-- Total trained parameters: 7,962,712.
-- Observation schema version 9; model release v10.
-- 1315 global values: 387 core context, 128 x 7 public deck records, 32 ordered Tag records.
-- Fixed 255 semantic entity slots with 46 dynamic features each, plus one Global Token.
+- Total trained parameters: 7,921,368.
+- Observation schema version 11; model release v11.
+- 2284 global values: 435 core context, 255 x 7 public deck records, 64 ordered Tag records.
+- Shared 255 entity slots with 88 dynamic features each, plus one Global Token.
 - Active entities are compacted into `12/16/24/32/48/64/80/96/116/128/160/192/224/256`
   buckets before the transformer.
 - 637 x 16 exact play previews.
-- Action space 3451, including 33 Voucher candidates through a shared action-type × global
-  entity pointer.
+- Action space 4090, using action-type × runtime-token pointers with no legacy zone caps.
 
 ## Algorithm
 
@@ -60,7 +59,10 @@ The curriculum refuses incompatible or pre-audit checkpoints through model/schem
 | EMA decay | 0.995 |
 
 Learning rates follow PRNT's decaying schedule. Entropy is `0.003 / 0.004` on White and Red, then
-anneals.
+anneals. Every stage begins at zero LR and rises linearly through
+`10%, 20%, 30%, 40%, 50%, 60%, 70%, 80%, 90%, 100%` over ten nominal warmup increments. At 40K
+decisions per update this is 400K decisions. A same-stage
+resume preserves the warmup counter; a new stage resets it to zero.
 
 ## Curriculum
 

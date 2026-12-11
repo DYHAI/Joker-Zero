@@ -1,5 +1,5 @@
 #!/usr/bin/env python3
-"""Render the Joker-Zero v10 model architecture as PNG, PDF, and SVG."""
+"""Render the Joker-Zero v11 model architecture as PNG, PDF, and SVG."""
 
 from __future__ import annotations
 
@@ -38,43 +38,43 @@ ZH_TRANSLATIONS = {
     "Six Transformer Representation  ·  lossless public-state encoding  ·  two-timescale PPO": (
         "六层 Transformer 表征  ·  公开状态无损编码  ·  双时间尺度 PPO"
     ),
-    "7,962,712 parameters": "7,962,712 个参数",
-    "255 entity tokens  ·  3,451 actions  ·  observation schema v9": (
-        "255 个实体 Token  ·  3,451 个动作  ·  观测模式 v9"
+    "7,921,368 parameters": "7,921,368 个参数",
+    "255 shared entity slots  ·  4,090 actions  ·  observation schema v11": (
+        "255 个共享实体槽  ·  4,090 个动作  ·  观测模式 v11"
     ),
     "OBSERVATION": "观测输入",
     "Global public context": "全局公开上下文",
-    "1,315 values · 387 core features\n128 public deck records · 32 ordered Tags": (
-        "1,315 个值 · 387 个核心特征\n128 条公开牌组记录 · 32 个有序 Tag"
+    "2,284 values · 435 core features\n255 public deck records · 64 ordered Tags": (
+        "2,284 个值 · 435 个核心特征\n255 条公开牌组记录 · 64 个有序 Tag"
     ),
     "Entity token stream": "实体 Token 序列",
-    "255 entity slots + 1 global = 256 max\n"
-    "active tokens compacted into fixed buckets": (
-        "255 个实体槽 + 1 个全局 Token，最大 256\n"
-        "有效 Token 压缩到固定长度桶"
+    "255 entities + Global = 256 max\n"
+    "packed by tok_kind, then bucketed": (
+        "255 个实体 + 全局 Token，最大 256\n"
+        "按 tok_kind 打包后进入长度桶"
     ),
     "Exact play previews": "精确出牌预览",
     "637 × 16 legal hand subsets\nlow/high roll bounds, clear chance": (
         "637 × 16 个合法手牌子集\n低/高随机边界 · 清牌概率"
     ),
     "Action mask": "动作掩码",
-    "3,451 binary legal-action flags\napplied before policy sampling": (
-        "3,451 个二值合法动作标记\n在策略采样前应用"
+    "4,090 binary legal-action flags\napplied before policy sampling": (
+        "4,090 个二值合法动作标记\n在策略采样前应用"
     ),
     "STRUCTURED ENCODING": "结构化编码",
     "Global token": "全局 Token",
-    "387 core context → MLP\n128 × 7 public deck set → masked pooled encoder\n"
+    "435 core context → MLP\n255 × 7 deck set → set encoder\n"
     "set summary + core context → RMSNorm": (
-        "387 维核心上下文 → MLP\n128 × 7 公开牌组集合 → 掩码池化编码器\n"
+        "435 维核心上下文 → MLP\n255 × 7 牌组集合 → 集合编码器\n"
         "集合摘要 + 核心上下文 → RMSNorm"
     ),
     "Entity embeddings": "实体嵌入",
-    "kind + center + content + slot + dynamic features\n"
+    "kind + center + content + slot + 88 features\n"
     "Hand unordered · Joker ordered\n"
-    "active tokens → buckets 12/16/24/32/48/64/80/96/116/128/160/192/224/256": (
-        "类型 + 中心 + 内容 + 槽位 + 动态特征\n"
+    "active tokens → 14 compile-safe length buckets": (
+        "类型 + 中心 + 内容 + 槽位 + 88 个特征\n"
         "手牌无序 · Joker 有序\n"
-        "有效 Token → 12/16/24/32/48/64/80/96/116/128/160/192/224/256 长度桶"
+        "有效 Token → 14 档编译友好长度桶"
     ),
     "Semantic effect vector": "语义效果向量",
     "28 public effects: scoring, economy, copy,\n"
@@ -85,15 +85,15 @@ ZH_TRANSLATIONS = {
     "Run-condition vector": "运行条件向量",
     "Stake + Deck + Boss + target/center context\n"
     "3 blind choices + states + Tags + Orbital hands\n"
-    "32 held Tags in trigger order": (
+    "64 held Tags in trigger order": (
         "Stake + Deck + Boss + 目标/中心上下文\n"
         "3 个盲注选择 + 状态 + Tag + Orbital 手牌\n"
-        "32 个持有 Tag 按触发顺序编码"
+        "64 个持有 Tag 按触发顺序编码"
     ),
-    "Sequence  ·  G global · H hand · J joker · C consumable\n"
-    "S shop · V voucher · B booster · P pack": (
-        "序列 · G 全局 · H 手牌 · J Joker · C 消耗牌\n"
-        "S 商店 · V 优惠券 · B 补充包 · P 卡包选项"
+    "G global · shared entities packed by tok_kind\n"
+    "H/J/C/S/V/B/P are semantic kinds, not fixed offsets": (
+        "G 全局 · 实体按 tok_kind 进入共享池\n"
+        "H/J/C/S/V/B/P 是语义类型，不是固定偏移"
     ),
     "LOOPED SIX-BLOCK TRUNK": "循环六块 Transformer 主干",
     "Prelude": "前置块",
@@ -110,16 +110,16 @@ ZH_TRANSLATIONS = {
     "FiLM condition to every block": "FiLM 条件注入每个 Block",
     "DECISION HEADS": "决策头",
     "Masked policy": "掩码策略头",
-    "Play 637 · Discard 637\n"
-    "Meta 9 · Unified entity pointer 2,040\n"
-    "Joker swaps 31 · Hand swaps 47\n"
-    "Target cards 48 + confirm/cancel 2": (
-        "出牌 637 · 弃牌 637\n"
-        "元动作 9 · 统一实体指针 2,040\n"
-        "Joker 交换 31 · 手牌交换 47\n"
-        "目标牌 48 + 确认/取消 2"
+    "Play 637 · Discard 637 · Meta 9\n"
+    "11 action types × 255 runtime tokens\n"
+    "inventory · target · Joker/Hand swaps\n"
+    "target confirm/cancel 2": (
+        "出牌 637 · 弃牌 637 · 元动作 9\n"
+        "11 类动作 × 255 运行时 Token\n"
+        "库存 · 目标 · Joker/手牌交换\n"
+        "目标 确认/取消 2"
     ),
-    "3,451\nlogits": "3,451\n个 logits",
+    "4,090\nlogits": "4,090\n个 logits",
     "Tactical critic": "战术价值头",
     "64-bin HL-Gauss distribution\n"
     "in-round Play / Discard / Swap decisions": (
@@ -149,17 +149,19 @@ ZH_TRANSLATIONS = {
     "Semantic Q/K interaction": "语义 Q/K 交互",
     "28 effects → 8 latent dims per head": "28 个效果 → 每头 8 个潜在维度",
     "Optimization split": "优化器划分",
-    "Muon  ·  hidden 2D block matrices\n"
-    "AdamW  ·  embeddings, norms, FiLM, semantic projections,\n"
-    "          attention priors, policy and value heads\n"
+    "Muon  ·  hidden 2D block matrices": "Muon · 隐藏层二维 Block 矩阵",
+    "AdamW  ·  embeddings, norms, FiLM,": "AdamW · 嵌入、归一化、FiLM",
+    "semantic projections, attention priors, policy/value heads": (
+        "语义投影、注意力先验、策略/价值头"
+    ),
     "PRNT LR decay: Muon 1e-3→1.25e-4 / AdamW 5e-4→6.25e-5": (
-        "Muon · 隐藏层二维 Block 矩阵\n"
-        "AdamW · 嵌入、归一化、FiLM、语义投影、\n"
-        "          注意力先验、策略头与价值头\n"
         "PRNT 学习率衰减：Muon 1e-3→1.25e-4 / AdamW 5e-4→6.25e-5"
     ),
-    "PPO: 2 epochs · minibatch 8192 · per-bucket microbatch 896→80 · target KL 0.025": (
-        "PPO：2 个 epoch · minibatch 8192 · 按桶 microbatch 896→80 · 目标 KL 0.025"
+    "stage reset warmup: 0→10→…→90→100%": (
+        "阶段重置 warmup：0→10→…→90→100%"
+    ),
+    "PPO: 2 epochs · minibatch 8192 · shared pool · per-bucket microbatch 896→80": (
+        "PPO：2 个 epoch · minibatch 8192 · 共享池 · 按桶 microbatch 896→80"
     ),
     "All observations are public player-view information. "
     "Face-down identities and hidden RNG stay masked.": (
@@ -251,6 +253,7 @@ def label(
     family: str | tuple[str, ...] | None = None,
     zorder: int = 5,
     rotation: float = 0,
+    linespacing: float = 1.2,
 ):
     return ax.text(
         x,
@@ -264,6 +267,7 @@ def label(
         family=family or TEXT_FONT,
         zorder=zorder,
         rotation=rotation,
+        linespacing=linespacing,
     )
 
 
@@ -319,7 +323,7 @@ def main() -> None:
     ax.set_ylim(0, 12)
     ax.axis("off")
 
-    label(ax, 0.42, 11.68, "Joker-Zero v10", size=27, weight="bold", family=TITLE_FONT)
+    label(ax, 0.42, 11.68, "Joker-Zero v11", size=27, weight="bold", family=TITLE_FONT)
     label(
         ax,
         0.42,
@@ -332,7 +336,7 @@ def main() -> None:
         ax,
         19.58,
         11.58,
-        "7,962,712 parameters",
+        "7,921,368 parameters",
         size=11,
         color=CORAL,
         weight="bold",
@@ -342,7 +346,7 @@ def main() -> None:
         ax,
         19.58,
         11.27,
-        "255 entity tokens  ·  3,451 actions  ·  observation schema v9",
+        "255 shared entity slots  ·  4,090 actions  ·  observation schema v11",
         size=9.3,
         color=MUTED,
         ha="right",
@@ -354,15 +358,15 @@ def main() -> None:
         ax,
         9.20,
         "Global public context",
-        "1,315 values · 387 core features\n128 public deck records · 32 ordered Tags",
+        "2,284 values · 435 core features\n255 public deck records · 64 ordered Tags",
         CORAL,
     )
     input_card(
         ax,
         7.92,
         "Entity token stream",
-        "255 entity slots + 1 global = 256 max\n"
-        "active tokens compacted into fixed buckets",
+        "255 entities + Global = 256 max\n"
+        "packed by tok_kind, then bucketed",
         CORAL,
     )
     input_card(
@@ -376,7 +380,7 @@ def main() -> None:
         ax,
         5.36,
         "Action mask",
-        "3,451 binary legal-action flags\napplied before policy sampling",
+        "4,090 binary legal-action flags\napplied before policy sampling",
         CORAL,
     )
 
@@ -388,7 +392,7 @@ def main() -> None:
         ax,
         4.35,
         9.63,
-        "387 core context → MLP\n128 × 7 public deck set → masked pooled encoder\n"
+        "435 core context → MLP\n255 × 7 deck set → set encoder\n"
         "set summary + core context → RMSNorm",
         size=8.7,
         color=INK,
@@ -400,9 +404,9 @@ def main() -> None:
         ax,
         4.35,
         7.64,
-        "kind + center + content + slot + dynamic features\n"
+        "kind + center + content + slot + 88 features\n"
         "Hand unordered · Joker ordered\n"
-        "active tokens → buckets 12/16/24/32/48/64/80/96/116/128/160/192/224/256",
+        "active tokens → 14 compile-safe length buckets",
         size=8.5,
         color=INK,
     )
@@ -427,7 +431,7 @@ def main() -> None:
         4.38,
         "Stake + Deck + Boss + target/center context\n"
         "3 blind choices + states + Tags + Orbital hands\n"
-        "32 held Tags in trigger order",
+        "64 held Tags in trigger order",
         size=8.0,
         color=INK,
     )
@@ -438,13 +442,7 @@ def main() -> None:
     x = 4.12
     segments = [
         ("G", 0.20, OCHRE),
-        ("H48", 0.64, CORAL),
-        ("J32", 0.38, SAGE),
-        ("C126", 0.30, BLUE),
-        ("S6", 0.24, "#9B7B93"),
-        ("V33", 0.62, "#8A7657"),
-        ("B4", 0.21, "#7B8FA1"),
-        ("P6", 0.25, "#8F8A70"),
+        ("shared entity pool · tok_kind", 2.98, SAGE),
     ]
     for text, width, color in segments:
         rounded(ax, x, seq_y, width, seq_h, fc=color, ec=color, radius=0.06)
@@ -464,8 +462,8 @@ def main() -> None:
         ax,
         4.12,
         3.18,
-        "Sequence  ·  G global · H hand · J joker · C consumable\n"
-        "S shop · V voucher · B booster · P pack",
+        "G global · shared entities packed by tok_kind\n"
+        "H/J/C/S/V/B/P are semantic kinds, not fixed offsets",
         size=6.7,
         color=MUTED,
     )
@@ -577,17 +575,17 @@ def main() -> None:
         ax,
         16.68,
         9.48,
-        "Play 637 · Discard 637\n"
-        "Meta 9 · Unified entity pointer 2,040\n"
-        "Joker swaps 31 · Hand swaps 47\n"
-        "Target cards 48 + confirm/cancel 2",
+        "Play 637 · Discard 637 · Meta 9\n"
+        "11 action types × 255 runtime tokens\n"
+        "inventory · target · Joker/Hand swaps\n"
+        "target confirm/cancel 2",
         size=8.2,
     )
     label(
         ax,
         19.34,
         8.55,
-        "3,451\nlogits",
+        "4,090\nlogits",
         size=10.2,
         color=BLUE,
         weight="bold",
@@ -669,22 +667,19 @@ def main() -> None:
     # Optimization and summary strip.
     rounded(ax, 0.42, 0.74, 7.15, 2.05, fc="#FBFAF5", ec=LINE)
     label(ax, 0.72, 2.52, "Optimization split", size=11.5, weight="bold")
-    label(
-        ax,
-        0.72,
-        2.16,
-        "Muon  ·  hidden 2D block matrices\n"
-        "AdamW  ·  embeddings, norms, FiLM, semantic projections,\n"
-        "          attention priors, policy and value heads\n"
-        "PRNT LR decay: Muon 1e-3→1.25e-4 / AdamW 5e-4→6.25e-5",
-        size=8.6,
-        color=INK,
-    )
+    for text, y in [
+        ("Muon  ·  hidden 2D block matrices", 2.16),
+        ("AdamW  ·  embeddings, norms, FiLM,", 1.98),
+        ("semantic projections, attention priors, policy/value heads", 1.80),
+        ("PRNT LR decay: Muon 1e-3→1.25e-4 / AdamW 5e-4→6.25e-5", 1.62),
+        ("stage reset warmup: 0→10→…→90→100%", 1.44),
+    ]:
+        label(ax, 0.72, y, text, size=7.8, color=INK)
     label(
         ax,
         0.72,
         1.02,
-        "PPO: 2 epochs · minibatch 8192 · per-bucket microbatch 896→80 · target KL 0.025",
+        "PPO: 2 epochs · minibatch 8192 · shared pool · per-bucket microbatch 896→80",
         size=8.1,
         color=MUTED,
     )
@@ -702,7 +697,7 @@ def main() -> None:
 
     OUT_DIR.mkdir(parents=True, exist_ok=True)
     suffix = "_zh" if IS_ZH else ""
-    stem = OUT_DIR / f"six_transformer_v10_architecture{suffix}"
+    stem = OUT_DIR / f"six_transformer_v11_architecture{suffix}"
     fig.savefig(
         stem.with_suffix(".png"),
         dpi=220,

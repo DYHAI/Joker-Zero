@@ -18,6 +18,7 @@ from prnt.diagnostics import (
     value_calibration_metrics,
 )
 from prnt.env import (
+    ACT_SELECT_BLIND,
     ACTION_DIM,
     CARD_FEATURE_PERISHABLE,
     CARD_FEATURE_PERISHABLE_TALLY,
@@ -29,20 +30,20 @@ from prnt.env import (
     DECK_FEATURE_START,
     GLOBAL_CORE_FEATURES,
     HELD_TAG_FEATURE_START,
-    MAX_JOKER_TOKENS,
+    KIND_HAND,
+    KIND_JOKER,
+    KIND_PACK_CARD,
+    KIND_VOUCHER,
     MAX_TOKENS,
     NUM_BASE_CARDS,
     NUM_DECK_TOKENS,
     NUM_HELD_TAG_FEATURES,
     NUM_TAGS,
-    TOK_HAND_START,
-    TOK_JOKER_START,
-    TOK_PACK_START,
-    TOK_VOUCHER_START,
     FastBalatroVecEnv,
     load_center_keys,
 )
 from prnt.live_steam import load_policy
+from prnt.llm6_arch.model import HAND_TYPE
 from prnt.model import NUM_KINDS, ModelConfig
 from prnt.ppo import ModelEMA, build_muon_adamw_optimizers
 from prnt.replay import CpuModelCache
@@ -150,7 +151,7 @@ def test_semantic_model_forward_backward_condition_and_metadata() -> None:
 
     metadata = model.experiment_config
     assert metadata["model_class"] == "SixTransformerRepNet"
-    assert metadata["release_version"] == 10
+    assert metadata["release_version"] == 11
     assert (
         metadata["architecture"]
         == "six_transformer_rep_lossless_public_context_fixed_loop"
@@ -159,24 +160,66 @@ def test_semantic_model_forward_backward_condition_and_metadata() -> None:
     assert metadata["conditioning"]["deck_embedding"] == 16
     assert metadata["semantic_relations"]["effect_dim"] == SEMANTIC_EFFECT_DIM
     assert SEMANTIC_EFFECT_DIM == len(SEMANTIC_EFFECT_NAMES) == 28
-    assert len(CARD_FEATURE_NAMES) == D_TOKEN == 46
+    assert len(CARD_FEATURE_NAMES) == D_TOKEN == 88
     assert len(set(CARD_FEATURE_NAMES)) == len(CARD_FEATURE_NAMES)
+    assert {
+        "face_down",
+        "sellable",
+        "selected_for_target",
+        "rank",
+        "suit",
+        "enhancement",
+        "foil",
+        "holographic",
+        "polychrome",
+        "negative",
+        "seal",
+        "debuffed",
+        "eternal",
+        "perishable",
+        "rental",
+        "pinned",
+        "cost",
+        "sell_cost",
+        "held_h_size",
+        "held_d_size",
+        "hands_played_at_create",
+        "couponed",
+        "perma_debuff",
+        "queue_negative_removal",
+        "burnt_hand_progress",
+        "invis_rounds",
+        "caino_xmult_delta",
+        "yorick_discards_progress",
+        "loyalty_remaining",
+        "base_xmult_delta",
+        "runtime_tally_value",
+        "rank_onehot_0",
+        "suit_onehot_hearts",
+        "enhancement_onehot_bonus",
+        "seal_onehot_gold",
+    } <= set(CARD_FEATURE_NAMES)
     assert metadata["observation_schema"]["token_features"] == D_TOKEN
     assert metadata["observation_schema"]["card_feature_names"] == list(CARD_FEATURE_NAMES)
-    assert metadata["observation_schema"]["global_features"] == D_GLOBAL == 1315
-    assert metadata["observation_schema"]["action_dim"] == ACTION_DIM == 3451
-    assert metadata["implementation_revision"] == 5
-    assert metadata["observation_schema"]["version"] == 9
+    assert metadata["observation_schema"]["global_features"] == D_GLOBAL == 2284
+    assert metadata["observation_schema"]["action_dim"] == ACTION_DIM == 4090
+    assert metadata["implementation_revision"] == 6
+    assert metadata["observation_schema"]["version"] == 11
     assert metadata["observation_schema"]["token_packing"]["enabled"] is True
     assert metadata["observation_schema"]["token_packing"]["length_buckets"][-1] == 256
     assert metadata["observation_schema"]["max_entity_tokens"] == 255
+    assert metadata["observation_schema"]["entity_pool"] == {
+        "mode": "shared_dynamic",
+        "preallocated_zone_slices": False,
+        "packing": "active entities packed contiguously by kind",
+        "semantic_type_source": "tok_kind",
+    }
     assert (
         metadata["observation_schema"]["entity_action_layout"]["kind"]
         == "shared_action_type_x_global_token_pointer"
     )
     assert "active tokens first" in metadata["observation_schema"]["token_packing"]["strategy"]
     assert model.dynamic_tokens is True
-    assert metadata["joker_relative_bias"]["offsets"] == 2 * MAX_JOKER_TOKENS - 1
     assert metadata["observation_schema"]["global_core_features"] == GLOBAL_CORE_FEATURES
     assert len(GLOBAL_CONTEXT_FEATURE_NAMES) == GLOBAL_CORE_FEATURES - 272
     assert metadata["semantic_relations"]["hand_order_bias"] == "none"
@@ -386,10 +429,13 @@ def test_every_observation_channel_reaches_the_model() -> None:
 
 def test_shop_synergy_uses_signatures_and_ignores_invalid_tokens() -> None:
     model, _ = _small_model(torch.device("cpu"))
-    types = model.entity_type_ids.unsqueeze(0)
-    joker_slot = int(torch.nonzero(types[0] == JOKER_TYPE)[0])
-    shop_slot = int(torch.nonzero(types[0] == SHOP_TYPE)[0])
+    joker_slot = 1
+    shop_slot = 2
     invalid_shop_slot = shop_slot + 1
+    types = torch.full((1, MAX_TOKENS + 1), 8, dtype=torch.long)
+    types[0, 0] = 0
+    types[0, joker_slot] = JOKER_TYPE
+    types[0, shop_slot] = SHOP_TYPE
 
     effects = torch.zeros((1, MAX_TOKENS + 1, SEMANTIC_EFFECT_DIM), dtype=torch.float32)
     effects[0, joker_slot, JOKER_PRESENT_EFFECT] = 1.0
@@ -423,23 +469,33 @@ def test_layer_specific_attention_bias_preserves_joker_order_not_hand_order() ->
         block.type_relation_bias.fill_(0.0)
     base_bias = torch.zeros((2, 1, MAX_TOKENS + 1, MAX_TOKENS + 1), dtype=torch.float32)
     effects = torch.zeros((2, MAX_TOKENS + 1, SEMANTIC_EFFECT_DIM), dtype=torch.float32)
-    bias = block.attention_bias(base_bias, model.entity_type_ids, effects, torch.float32)
+    types = torch.full((2, MAX_TOKENS + 1), 8, dtype=torch.long)
+    types[:, 0] = 0
+    types[:, 1:3] = JOKER_TYPE
+    types[:, 3] = HAND_TYPE
+    joker_slots = torch.full((2, MAX_TOKENS + 1), -1, dtype=torch.long)
+    joker_slots[:, 1] = 0
+    joker_slots[:, 2] = 1
+    bias = block.attention_bias(
+        base_bias,
+        types,
+        effects,
+        torch.float32,
+        joker_slots,
+    )
     assert bias.shape == (2, cfg.n_heads, MAX_TOKENS + 1, MAX_TOKENS + 1)
-
-    hand_start = 1 + TOK_HAND_START
-    hand_stop = 1 + TOK_JOKER_START
-    hand = bias[:, :, hand_start:hand_stop, hand_start:hand_stop]
-    assert bool((hand == 0).all())
-    joker_start = 1 + TOK_JOKER_START
-    joker_stop = joker_start + MAX_JOKER_TOKENS
-    joker = bias[:, :, joker_start:joker_stop, joker_start:joker_stop]
-    assert bool((joker[:, :, 0, 1] == 1).all())
-    assert bool((joker[:, :, 0, 0] == 1).all())
+    assert bool((bias[:, :, 1, 2] == 1).all())
+    assert bool((bias[:, :, 1, 1] == 1).all())
+    assert bool((bias[:, :, 3, 1] == 0).all())
 
     with torch.no_grad():
         model.blocks[1].type_relation_bias.fill_(0.75)
     bias_layer2 = model.blocks[1].attention_bias(
-        base_bias, model.entity_type_ids, effects, torch.float32
+        base_bias,
+        types,
+        effects,
+        torch.float32,
+        joker_slots,
     )
     assert not torch.equal(bias, bias_layer2)
 
@@ -448,21 +504,23 @@ def test_layer_specific_attention_bias_preserves_joker_order_not_hand_order() ->
     with torch.no_grad():
         reference_x, reference_bias = model._embed_inputs(*args[:6])
         changed_slots = args[4].clone()
-        hand_slice = slice(TOK_HAND_START, TOK_JOKER_START)
-        changed_slots[:, hand_slice] = changed_slots.flip(1)[:, hand_slice]
+        hand_mask = args[2] == KIND_HAND
+        changed_slots[hand_mask] = changed_slots[hand_mask].flip(0)
         changed_x, changed_bias = model._embed_inputs(
             args[0], args[1], args[2], args[3], changed_slots, args[5]
         )
     assert torch.equal(reference_x, changed_x)
     assert torch.equal(reference_bias, changed_bias)
 
+    joker_valid = args[1].clone()
+    joker_valid[0, 0] = True
+    joker_kind = args[2].clone()
+    joker_kind[0, 0] = KIND_JOKER
     joker_slots = args[4].clone()
-    joker_slots[:, TOK_JOKER_START : TOK_JOKER_START + MAX_JOKER_TOKENS] = torch.arange(
-        MAX_JOKER_TOKENS
-    ).flip(0)
+    joker_slots[0, 0] = 0
     with torch.no_grad():
         joker_x, _ = model._embed_inputs(
-            args[0], args[1], args[2], args[3], joker_slots, args[5]
+            args[0], joker_valid, joker_kind, args[3], joker_slots, args[5]
         )
         changed_kind_x, _ = model._embed_inputs(
             args[0],
@@ -483,6 +541,41 @@ def test_layer_specific_attention_bias_preserves_joker_order_not_hand_order() ->
     assert not torch.equal(reference_x, joker_x)
     assert not torch.equal(reference_x, changed_kind_x)
     assert not torch.equal(reference_x, changed_center_x)
+
+
+def test_shared_pool_hand_slots_do_not_receive_joker_order_bias() -> None:
+    model, _ = _small_model(torch.device("cpu"))
+    model.eval()
+    env = FastBalatroVecEnv(
+        num_envs=1,
+        num_threads=1,
+        auto_reset=False,
+    )
+    batch = env.reset(seeds=["HANDORDER"])
+    batch = env.step(np.asarray([ACT_SELECT_BLIND], dtype=np.int64))
+    args = list(
+        torch.from_numpy(value)
+        for value in (
+            batch.global_feats,
+            batch.tok_valid,
+            batch.tok_kind,
+            batch.tok_center,
+            batch.tok_slot,
+            batch.tok_feats,
+            batch.play_previews,
+            batch.action_mask,
+        )
+    )
+    hand_mask = args[1] & (args[2] == KIND_HAND)
+    assert bool(hand_mask.any())
+    changed = list(args)
+    changed[4] = args[4].clone()
+    changed[4][hand_mask] = changed[4][hand_mask].flip(0)
+    with torch.no_grad():
+        reference = model(*args)
+        altered = model(*changed)
+    for ref_value, alt_value in zip(reference, altered, strict=True):
+        torch.testing.assert_close(ref_value, alt_value, rtol=0, atol=0)
 
 
 def test_diagnostics_cover_rewards_advantages_value_and_episode_slices() -> None:
@@ -575,6 +668,7 @@ def test_curriculum_budget_and_checkpoint_loader(tmp_path: Path) -> None:
         assert cfg.eval_all_decks
         assert cfg.boss_practice_prob == 0.0
         assert cfg.lr_plateau_patience == 0
+        assert cfg.lr_warmup_updates == 10
         expected_lr = PRNT_LR_SCHEDULE[stage - 1]
         assert (cfg.lr_muon, cfg.lr_adam) == expected_lr
         assert cfg.stakes == stake_mixed_stakes(stage)
@@ -794,21 +888,19 @@ def test_checkpoint_roundtrips_best_plateau_and_resume_contract(tmp_path: Path) 
         _validate_resume_metadata(wrong_config, model, cfg)
 
 
-def test_v10_schema_rejects_old_voucher_capacity_checkpoint() -> None:
+def test_v11_schema_rejects_old_checkpoint() -> None:
     model, _ = _small_model(torch.device("cpu"))
     expected = model.experiment_config
     saved = deepcopy(expected)
     saved["implementation_revision"] = 3
     saved["observation_schema"]["version"] = 7
     saved["observation_schema"]["action_dim"] = 1445
-    saved["observation_schema"]["token_layout"]["voucher"] = [72, 8]
-    saved["observation_schema"]["token_layout"]["booster"] = [80, 4]
-    saved["observation_schema"]["token_layout"]["pack"] = [84, 6]
+    saved["observation_schema"]["entity_pool"]["preallocated_zone_slices"] = True
 
     assert not experiment_metadata_compatible(saved, expected)
 
     incompatible = deepcopy(saved)
-    incompatible["joker_relative_bias"]["offsets"] += 1
+    incompatible["observation_schema"]["entity_pool"]["mode"] = "fixed_zones"
     assert not experiment_metadata_compatible(incompatible, expected)
 
 
@@ -934,28 +1026,22 @@ def test_dynamic_token_packing_matches_full_sequence_outputs() -> None:
 def test_dynamic_token_packing_preserves_action_slot_mapping() -> None:
     model, _ = _small_model(torch.device("cpu"))
     args = list(_batch(torch.device("cpu"), num_envs=1))
-    selected = torch.tensor(
-        [
-            TOK_HAND_START + 2,
-            TOK_HAND_START + 10,
-            TOK_JOKER_START + 0,
-            TOK_JOKER_START + 3,
-            TOK_VOUCHER_START + 7,
-            TOK_PACK_START + 5,
-        ]
-    )
+    selected = torch.tensor([0, 2, 3, 10, 20, 30])
     args[1].zero_()
     args[1][0, selected] = True
     args[2].zero_()
+    args[2][0, [0, 3]] = KIND_JOKER
+    args[2][0, [2, 10]] = KIND_HAND
+    args[2][0, 20] = KIND_VOUCHER
+    args[2][0, 30] = KIND_PACK_CARD
     args[3].zero_()
     args[4].fill_(-1)
-    args[4][0, TOK_JOKER_START : TOK_JOKER_START + MAX_JOKER_TOKENS] = torch.arange(
-        MAX_JOKER_TOKENS
-    )
+    args[4][0, 0] = 0
+    args[4][0, 3] = 1
     args[5].zero_()
 
     embedded = model._embed_with_semantics(*args[:6])
-    packed = model._compact_embedded(*embedded, args[1], args[4])
+    packed = model._compact_embedded(*embedded, args[1], args[2], args[4])
     gather_index, compact_valid = packed[-2:]
 
     assert gather_index[0, 0].item() == 0
@@ -1103,4 +1189,4 @@ def test_policy_loaders_reject_top_level_model_class_mismatch(tmp_path: Path) ->
 
 def test_production_parameter_budget_is_frozen() -> None:
     model = SixTransformerRepNet()
-    assert sum(parameter.numel() for parameter in model.parameters()) == 7_962_712
+    assert sum(parameter.numel() for parameter in model.parameters()) == 7_921_368

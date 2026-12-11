@@ -25,18 +25,24 @@ from prnt.env import (
     D_GLOBAL,
     D_PREVIEW,
     D_TOKEN,
+    DECK_FEATURE_START,
     HELD_TAG_FEATURE_START,
-    MAX_HAND_TOKENS,
+    KIND_BOOSTER,
+    KIND_CONSUMABLE,
+    KIND_HAND,
+    KIND_JOKER,
+    KIND_PACK_CARD,
+    KIND_SHOP_CARD,
+    KIND_VOUCHER,
     MAX_TOKENS,
     NUM_BLINDS,
     NUM_DECK_TOKENS,
     NUM_HELD_TAG_FEATURES,
     NUM_SUBSETS,
-    TOK_BOOSTER_START,
-    TOK_PACK_START,
     TOKEN_LENGTH_BUCKETS,
     FastBalatroVecEnv,
     entity_action_id,
+    entity_token_index,
     load_content_table,
     load_subset_table,
     token_length_bucket,
@@ -62,6 +68,20 @@ ALL_15_BACKS = [
     "b_plasma",
     "b_erratic",
 ]
+
+
+def _batch_token_counts(batch: object, idx: int = 0) -> tuple[int, int, int, int, int, int, int]:
+    valid = batch.tok_valid[idx]
+    kinds = batch.tok_kind[idx]
+    return tuple(int((valid & (kinds == kind)).sum()) for kind in (
+        KIND_HAND,
+        KIND_JOKER,
+        KIND_CONSUMABLE,
+        KIND_SHOP_CARD,
+        KIND_VOUCHER,
+        KIND_BOOSTER,
+        KIND_PACK_CARD,
+    ))
 
 
 def test_content_and_subset_tables() -> None:
@@ -180,10 +200,10 @@ def test_snapshot_and_restore() -> None:
 
 def test_hand_capacity_above_legacy_24_slots_is_lossless() -> None:
     game = Game.new("b_painted", stake=1, seed="CAPTEST")
-    for _ in range(10):
+    for _ in range(25):
         game.debug_add("j_troubadour", edition="negative")
     game.step(SelectBlind())
-    assert len(game.hand) == 30
+    assert len(game.hand) == 52
 
     env = FastBalatroVecEnv(
         num_envs=1,
@@ -194,8 +214,8 @@ def test_hand_capacity_above_legacy_24_slots_is_lossless() -> None:
     )
     env.reset()
     env.restore_and_encode(0, game._g.snapshot(), resample_seed=123)
-    assert int(env.tok_valid[0, :MAX_HAND_TOKENS].sum()) == len(game.hand)
-    assert int(env.action_mask[0, ACT_SWAP_HAND_RIGHT_START : ACT_TARGET_CARD_START].sum()) > 0
+    assert int((env.tok_valid[0] & (env.tok_kind[0] == KIND_HAND)).sum()) == len(game.hand)
+    assert int(env.action_mask[0, ACT_SWAP_HAND_RIGHT_START : ACT_CONFIRM_TARGET].sum()) > 0
 
 
 def test_parallel_rollout_stress_no_nans_or_deadlocks() -> None:
@@ -252,29 +272,10 @@ def test_token_bucket_boundaries_include_the_global_token() -> None:
     assert token_length_bucket(255) == 256
 
 
-def test_fixed_v10_token_and_action_boundaries_are_contiguous() -> None:
-    zones = (
-        ("hand", env_constants.TOK_HAND_START, env_constants.MAX_HAND_TOKENS),
-        ("joker", env_constants.TOK_JOKER_START, env_constants.MAX_JOKER_TOKENS),
-        ("consumable", env_constants.TOK_CONSUMABLE_START, env_constants.MAX_CONSUMABLE_TOKENS),
-        ("shop", env_constants.TOK_SHOP_CARD_START, env_constants.MAX_SHOP_CARD_TOKENS),
-        ("voucher", env_constants.TOK_VOUCHER_START, env_constants.MAX_VOUCHER_TOKENS),
-        ("booster", env_constants.TOK_BOOSTER_START, env_constants.MAX_BOOSTER_TOKENS),
-        ("pack", env_constants.TOK_PACK_START, env_constants.MAX_PACK_TOKENS),
-    )
-    offset = 0
-    for _, start, size in zones:
-        assert start == offset
-        offset += size
-    assert offset == env_constants.MAX_TOKENS == env_constants.MAX_ENTITY_TOKENS == 255
-
-    assert (model_layout.HAND_SLICE.start, model_layout.HAND_SLICE.stop) == (0, 48)
-    assert (model_layout.JOKER_SLICE.start, model_layout.JOKER_SLICE.stop) == (48, 80)
-    assert (model_layout.CONSUMABLE_SLICE.start, model_layout.CONSUMABLE_SLICE.stop) == (80, 206)
-    assert (model_layout.SHOP_CARD_SLICE.start, model_layout.SHOP_CARD_SLICE.stop) == (206, 212)
-    assert (model_layout.VOUCHER_SLICE.start, model_layout.VOUCHER_SLICE.stop) == (212, 245)
-    assert (model_layout.BOOSTER_SLICE.start, model_layout.BOOSTER_SLICE.stop) == (245, 249)
-    assert (model_layout.PACK_SLICE.start, model_layout.PACK_SLICE.stop) == (249, 255)
+def test_v11_shared_pool_and_action_boundaries_are_contiguous() -> None:
+    assert env_constants.MAX_TOKENS == env_constants.MAX_ENTITY_TOKENS == 255
+    assert env_constants.NUM_ENTITY_ACTION_TYPES == 11
+    assert model_layout.NUM_SLOTS == 256
 
     action_cuts = [
         env_constants.ACT_PLAY_START,
@@ -288,9 +289,9 @@ def test_fixed_v10_token_and_action_boundaries_are_contiguous() -> None:
         env_constants.ACT_SELL_JOKER_START,
         env_constants.ACT_SELL_CONSUMABLE_START,
         env_constants.ACT_USE_CONSUMABLE_START,
+        env_constants.ACT_TARGET_CARD_START,
         env_constants.ACT_SWAP_JOKER_RIGHT_START,
         env_constants.ACT_SWAP_HAND_RIGHT_START,
-        env_constants.ACT_TARGET_CARD_START,
         env_constants.ACT_CONFIRM_TARGET,
         env_constants.ACT_CANCEL_TARGET,
         env_constants.ACTION_DIM,
@@ -308,11 +309,11 @@ def test_fixed_v10_token_and_action_boundaries_are_contiguous() -> None:
         2813,
         3068,
         3323,
-        3354,
-        3401,
-        3449,
-        3450,
-        3451,
+        3578,
+        3833,
+        4088,
+        4089,
+        4090,
     ]
 
 
@@ -342,12 +343,28 @@ def test_target_select_monotonic_add_only_and_no_cancel_loop() -> None:
         # Cash out into Shop and try opening available booster packs.
         batch = env.step(np.array([ACT_CASH_OUT], dtype=np.int64))
         shop_snap = env.snapshot_env(0)
+        shop_counts = _batch_token_counts(batch)
         booster_actions = [
-            entity_action_id("open_booster", TOK_BOOSTER_START + i)
-            for i in range(4)
+            entity_action_id(
+                "open_booster",
+                entity_token_index(
+                    env_constants.ENTITY_ACTION_OPEN_BOOSTER,
+                    i,
+                    shop_counts,
+                ),
+            )
+            for i in range(shop_counts[5])
             if bool(
                 batch.action_mask[
-                    0, entity_action_id("open_booster", TOK_BOOSTER_START + i)
+                    0,
+                    entity_action_id(
+                        "open_booster",
+                        entity_token_index(
+                            env_constants.ENTITY_ACTION_OPEN_BOOSTER,
+                            i,
+                            shop_counts,
+                        ),
+                    ),
                 ]
             )
         ]
@@ -356,15 +373,33 @@ def test_target_select_monotonic_add_only_and_no_cancel_loop() -> None:
             env.restore_env(0, shop_snap)
             batch = env.step(np.array([b_act], dtype=np.int64))
             # Arcana / Spectral packs deal hand cards while in PackOpening.
-            if not bool(batch.tok_valid[0, :MAX_HAND_TOKENS].any()):
+            if _batch_token_counts(batch)[0] == 0:
                 continue
 
             pack_snap = env.snapshot_env(0)
+            pack_counts = _batch_token_counts(batch)
             pick_actions = [
-                entity_action_id("pick_pack", TOK_PACK_START + i)
-                for i in range(6)
+                entity_action_id(
+                    "pick_pack",
+                    entity_token_index(
+                        env_constants.ENTITY_ACTION_PICK_PACK,
+                        i,
+                        pack_counts,
+                    ),
+                )
+                for i in range(pack_counts[6])
                 if bool(
-                    batch.action_mask[0, entity_action_id("pick_pack", TOK_PACK_START + i)]
+                    batch.action_mask[
+                        0,
+                        entity_action_id(
+                            "pick_pack",
+                            entity_token_index(
+                                env_constants.ENTITY_ACTION_PICK_PACK,
+                                i,
+                                pack_counts,
+                            ),
+                        ),
+                    ]
                 )
             ]
             for p_act in pick_actions:
@@ -432,7 +467,7 @@ def test_target_select_monotonic_add_only_and_no_cancel_loop() -> None:
 
 def test_deck_identity_one_hot_and_zero_leak() -> None:
     """global_feats[:, 256:272] encodes distinct one-hot identity for all 15 vanilla decks."""
-    assert D_GLOBAL == 1315
+    assert D_GLOBAL == 2284
 
     # Explicitly check b_red vs b_plasma produce distinct one-hot bits.
     env_red = FastBalatroVecEnv(num_envs=1, back_keys=["b_red"], num_threads=1, seed=123)
@@ -488,7 +523,9 @@ def test_unseen_rank_suit_multiset_is_encoded() -> None:
     assert np.all(counts >= 0.0)
     assert 0 < float(counts.sum()) <= unseen_total
 
-    deck_entries = batch.global_feats[0, 387:1283].reshape(NUM_DECK_TOKENS, D_DECK_FEATURE)
+    deck_entries = batch.global_feats[
+        0, DECK_FEATURE_START:HELD_TAG_FEATURE_START
+    ].reshape(NUM_DECK_TOKENS, D_DECK_FEATURE)
     assert 0 < int(deck_entries[:, 0].sum()) <= NUM_DECK_TOKENS
 
 

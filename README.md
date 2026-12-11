@@ -24,9 +24,9 @@ does not claim to reproduce PRNT's published benchmark results.
 
 - **Looped depth:** six physical Entity blocks with a four-block recurrent core run twice,
   producing ten effective block applications without duplicating core parameters.
-- **Expanded observation:** the legacy 272-value core is extended to 1,315 values, with a
-  128-record public deck set and 32 ordered Tag records.
-- **Richer Entity state:** a 255-slot entity contract and 46 dynamic features per entity,
+- **Expanded observation:** the legacy 272-value core is extended to 2,284 values, with a
+  255-record public deck set and 64 ordered Tag records.
+- **Richer Entity state:** one shared 255-slot entity pool with 88 dynamic features per entity,
   executed as a `1 Global + up to 255 entity = 256` sequence; Perishable, dynamic
   ability tables, To Do List targets, anti-boss history, and exact play previews are explicit.
 - **Structured fusion:** dedicated deck-set, Blind-slot, ordered-Tag, Stake/Deck/Boss/context
@@ -35,27 +35,27 @@ does not claim to reproduce PRNT's published benchmark results.
   randomization, synergy, targeting, and Perishable urgency.
 - **All-deck curriculum:** all 15 decks advance through an eight-stage 300M-decision curriculum,
   ending with a 90/10 Gold-to-earlier-stake mix.
-- **Measured tuning and reliability:** the shared token/action pointer supports a 255-entity
-  capacity. Active tokens use the existing small buckets plus `128/160/192/224/256` tail buckets,
-  and microbatch size follows the execution bucket.
-- **Post-audit fixes:** Joker-order bias follows the 24-card token layout dynamically, Muon is
-  restricted to hidden block matrices, replay-start limits are explicit, and saved-state replay
-  is disabled for the production curriculum.
+- **Measured tuning and reliability:** the shared runtime-token/action pointer supports a
+  255-entity pool without preallocated zone slices. Active tokens use the existing small buckets
+  plus `128/160/192/224/256` tail buckets, and microbatch size follows the execution bucket.
+- **Post-audit fixes:** every entity action is masked from its actual runtime area size, all
+  public `player_view` decision fields are represented, Muon is restricted to hidden block
+  matrices, and saved-state replay is disabled for the production curriculum.
 
 ## Model architecture
 
-The diagrams below document the current v10 implementation and observation schema. They show
+The diagrams below document the current v11 implementation and observation schema. They show
 dynamic entity buckets up to 256 positions, structured global and run-condition encodings, exact play
 previews, the `1 prelude + 4 shared core blocks x 2 loops + 1 coda` transformer, and the separate
 tactical and macro critic heads.
 
 ### English
 
-![Joker-Zero v10 English architecture diagram](ppo/docs/assets/six_transformer_v10_architecture.png)
+![Joker-Zero v11 English architecture diagram](ppo/docs/assets/six_transformer_v11_architecture.png)
 
 ### 中文版
 
-![Joker-Zero v10 中文模型结构图](ppo/docs/assets/six_transformer_v10_architecture_zh.png)
+![Joker-Zero v11 中文模型结构图](ppo/docs/assets/six_transformer_v11_architecture_zh.png)
 
 The full design comparison is in
 [`ppo/docs/JOKER_ZERO_DESIGN.md`](ppo/docs/JOKER_ZERO_DESIGN.md).
@@ -65,19 +65,20 @@ The full design comparison is in
 - Six distinct Entity Transformer blocks: one prelude, four recurrent core blocks executed
   twice, and one coda.
 - `d_model=256`, `n_heads=4`, `d_ff=672`, `d_subset=64`.
-- 7,962,712 parameters.
-- 1,315 global context values, including a 128-card public deck set and 32 ordered Tag records.
-- 255 fixed entity slots with 46 dynamic card features each, plus one Global Token, for a
-  lossless 256-position capacity.
+- 7,921,368 parameters.
+- 2,284 global context values, including a 255-card public deck set and 64 ordered Tag records.
+- A shared 255-entity pool with 88 dynamic card features each, plus one Global Token. Entity kind
+  is carried by `tok_kind`; no zone receives a fixed preallocated offset.
 - 637 x 16 exact legal-play score previews.
-- 3,451 semantic actions, using a shared action-type x global-entity pointer for inventory actions.
+- 4,090 semantic actions, using a shared action-type x runtime-token pointer for inventory,
+  ordering, and target selection.
 - Two-timescale SMDP PPO with Muon/AdamW and EMA checkpoint selection.
 
 The representation contract is documented in
 [`ppo/docs/OBSERVATION_SEMANTICS.md`](ppo/docs/OBSERVATION_SEMANTICS.md). The formal training
 protocol is in [`ppo/docs/SIX_TRANSFORMER_TRAINING_PROTOCOL.md`](ppo/docs/SIX_TRANSFORMER_TRAINING_PROTOCOL.md),
-the v10 capacity/microbatch study is in
-[`ppo/docs/SIX_TRANSFORMER_V10_CAPACITY.md`](ppo/docs/SIX_TRANSFORMER_V10_CAPACITY.md), and
+the v11 shared-pool/microbatch study is in
+[`ppo/docs/SIX_TRANSFORMER_V11_SHARED_POOL.md`](ppo/docs/SIX_TRANSFORMER_V11_SHARED_POOL.md), and
 the measured tuning study is in
 [`ppo/docs/SIX_TRANSFORMER_TUNING_20261210.md`](ppo/docs/SIX_TRANSFORMER_TUNING_20261210.md).
 
@@ -111,13 +112,21 @@ The exact 300M-decision curriculum used by the current run is:
 - Evaluation is exhaustive: every checkpoint is evaluated on fixed seeds for each of the 15
   decks, so one deck cannot hide poor performance behind the mixed-deck aggregate.
 
+### Stage LR warmup
+
+Every new stage starts at zero LR, then uses
+`0 → 10% → 20% → 30% → 40% → 50% → 60% → 70% → 80% → 90% → 100%` of its scheduled
+Muon/Adam rates. This is one zero-rate update plus ten nominal warmup increments, or 400K
+decisions at 40K decisions/update. The optimizer state is retained. A same-stage resume preserves
+the warmup counter; crossing a stage boundary resets it.
+
 ### Stage lifecycle
 
 1. **Stage 1:** initialize a fresh `SixTransformerRepNet`, create the stage directory, and train
    White from step 0 to 10M.
 2. **Every following stage:** resume only from the preceding stage's `latest.pt`, reset
-   stage-specific evaluation history, and apply that stage's entropy and target-KL values while
-   retaining the fixed learning rate.
+   stage-specific evaluation history, apply that stage's entropy, target-KL, and scheduled
+   learning rate, and restart LR warmup from zero.
 3. **Within each stage:** run 160 environments x 250 decisions = 40,000 decisions per PPO
    update. Every reset samples one of all 15 decks and the stage's Stake sampler.
 4. **Evaluation:** evaluate the EMA policy every 50 updates (White-Orange) or 250 updates (Gold)
@@ -158,10 +167,11 @@ The exact 300M-decision curriculum used by the current run is:
    state, LR scale, model config, observation schema, action schema, and curriculum metadata are
    saved atomically and fsynced.
 8. **Stage progression:** each stage resumes from the immediately preceding stage's `latest.pt`
-   and trains to its global step boundary at the same fixed learning rate. Gold uses a reset
+   and trains to its global step boundary. Every new stage uses a zero-LR update followed by a
+   ten-step linear ramp to its scheduled rate; same-stage resumes preserve warmup progress. Gold uses a reset
    sampler of 90% Gold and 10% uniformly replayed earlier stakes.
 
-The currently active formal run is `Six_Tranformer_Rep-v10-dynamic-20261211`. Its exact generated
+The currently active formal run is `Six_Tranformer_Rep-v11-shared-20261211`. Its exact generated
 configuration is committed in [`training/curriculum_config.json`](training/curriculum_config.json),
 and launch/progress notes are in [`training/STATUS.md`](training/STATUS.md).
 
@@ -183,7 +193,7 @@ Start the 300M-step curriculum:
 ./training/run.sh
 ```
 
-The script creates `training/runs/Six_Tranformer_Rep-v10-dynamic-20261211`. Checkpoints, run logs,
+The script creates `training/runs/Six_Tranformer_Rep-v11-shared-20261211`. Checkpoints, run logs,
 and
 evaluation output are intentionally excluded from Git and should be published separately.
 Stage checkpoints are published in
@@ -231,9 +241,9 @@ benchmark 结果。
 
 - **循环深度：** 使用 6 个物理 Entity Transformer block，其中 4 个核心 block 共享参数并执行
   两次，共产生 10 次有效 block application，同时不复制核心参数。
-- **扩展观测：** 在 272 维兼容核心上扩展到 1,315 维，并加入 128 条公开牌组记录和 32 个有序
+- **扩展观测：** 在 272 维兼容核心上扩展到 2,284 维，并加入 255 条公开牌组记录和 64 个有序
   Tag 记录。
-- **更丰富的实体状态：** 255 槽实体契约、每槽 46 个动态特征，并支持
+- **更丰富的实体状态：** 单一共享 255 槽实体池、每槽 88 个动态特征，并支持
   `1 Global + 最多 255 实体 = 256 Token` 序列；显式表示 Perishable、动态 ability、To Do List 目标、
   Pillar 历史出牌和精确出牌预览。
 - **结构化融合：** 使用独立的 deck-set、Blind-slot、有序 Tag、Stake/Deck/Boss/context
@@ -242,10 +252,11 @@ benchmark 结果。
   和 Perishable 紧急度。
 - **全牌组课程：** 15 个牌组共同通过 8 阶段、3 亿决策课程，最后以 90% Gold + 10% 早期 Stake
   的混合继续训练。
-- **实测调参与可靠性：** 255 实体容量支持原有小桶并增加 `128/160/192/224/256` 长尾桶；
+- **实测调参与可靠性：** 共享实体池不再固定切分 Hand/Joker/Consumable 区段，并支持原有小桶与
+  `128/160/192/224/256` 长尾桶；
   microbatch 按执行桶动态调整，小桶保持 896；Muon/Adam 使用 PRNT 递减学习率。
-- **审计修复：** Joker 顺序偏置会随 24 手牌 token 布局动态定位；Muon 只接收隐藏 block
-  矩阵；重放启动上限显式受控；正式课程关闭保存状态回放。
+- **审计修复：** 所有实体动作都按运行时实际区域大小构造掩码；公开 `player_view` 的决策字段
+  已补齐；Muon 只接收隐藏 block 矩阵；正式课程关闭保存状态回放。
 
 完整设计对比见
 [`ppo/docs/JOKER_ZERO_DESIGN.md`](ppo/docs/JOKER_ZERO_DESIGN.md)。
@@ -254,19 +265,20 @@ benchmark 结果。
 
 - 6 个不同的 Entity Transformer block：1 个 prelude、4 个执行两次的 recurrent core、1 个 coda。
 - `d_model=256`、`n_heads=4`、`d_ff=672`、`d_subset=64`。
-- 7,962,712 个参数。
-- 1,315 维全局上下文，包括 128 张公开 deck set 和 32 个有序 Tag。
-- 255 个固定实体槽，每槽 46 个动态卡牌特征，加 1 个 Global Token；有效 Token 动态压缩到
+- 7,921,368 个参数。
+- 2,284 维全局上下文，包括 255 张公开 deck set 和 64 个有序 Tag。
+- 单一共享 255 槽实体池，每槽 88 个动态卡牌特征，加 1 个 Global Token；实体类型由
+  `tok_kind` 表示，不再为各类型预分配固定偏移；有效 Token 动态压缩到
   `12/16/24/32/48/64/80/96/116/128/160/192/224/256` 长度桶。
 - 637 × 16 维合法出牌精确分数预览。
-- 3,451 个语义动作，其中库存类动作使用“动作类型 × 全局实体指针”的统一动态指针。
+- 4,090 个语义动作，其中库存、排序和目标选择动作统一使用“动作类型 × 运行时 Token 指针”。
 - Two-timescale SMDP PPO、Muon/AdamW 和 EMA checkpoint 选择。
 
 表征契约见
 [`ppo/docs/OBSERVATION_SEMANTICS.md`](ppo/docs/OBSERVATION_SEMANTICS.md)。正式训练协议见
 [`ppo/docs/SIX_TRANSFORMER_TRAINING_PROTOCOL.md`](ppo/docs/SIX_TRANSFORMER_TRAINING_PROTOCOL.md)，
-v10 容量与动态 microbatch 研究见
-[`ppo/docs/SIX_TRANSFORMER_V10_CAPACITY.md`](ppo/docs/SIX_TRANSFORMER_V10_CAPACITY.md)，
+v11 共享实体池与动态 microbatch 研究见
+[`ppo/docs/SIX_TRANSFORMER_V11_SHARED_POOL.md`](ppo/docs/SIX_TRANSFORMER_V11_SHARED_POOL.md)，
 实测调参研究见
 [`ppo/docs/SIX_TRANSFORMER_TUNING_20261210.md`](ppo/docs/SIX_TRANSFORMER_TUNING_20261210.md)。
 
@@ -299,12 +311,20 @@ v10 容量与动态 microbatch 研究见
 - 评估不会只看混合牌组总胜率，而是在 15 个牌组上分别使用固定 seed 评估，避免某个牌组
   被总体指标掩盖。
 
+### 阶段学习率 warmup
+
+每次进入新阶段，学习率先归零，再按目标 Muon/Adam 学习率的
+`0 → 10% → 20% → 30% → 40% → 50% → 60% → 70% → 80% → 90% → 100%` 线性上升。
+即 1 个零学习率 update 加 10 个增量 update；每 update 40,000 决策时共 40 万决策。
+优化器状态保留；同阶段续训保留 warmup 进度，切换阶段
+则重新归零。
+
 ### 阶段执行流程
 
 1. **第一阶段：** 全新初始化 `SixTransformerRepNet`，创建 White stage 目录，从全局 step 0
    训练到 10M。
 2. **后续每个阶段：** 只从上一阶段的 `latest.pt` 继续，重置该阶段的评估历史，并应用该阶段的
-   entropy 和 target-KL；学习率保持固定。
+   entropy、target-KL 和学习率；新阶段从零学习率重新 warmup。
 3. **阶段内部：** 每次 PPO update 使用 160 个环境 × 250 决策 = 40,000 个决策。每次 reset
    从全部 15 个牌组中采样，并按照当前阶段的 Stake sampler 采样难度。
 4. **评估：** White–Orange 每 50 updates 评估一次，Gold 每 250 updates 评估一次；每个牌组
@@ -342,16 +362,17 @@ v10 容量与动态 microbatch 研究见
 7. **Checkpoint：** 原子保存并 fsync policy、EMA、两个 optimizer state、global step、
    update index、评估状态、LR scale、model config、observation schema、action schema 和课程元数据。
 8. **阶段切换：** 每个阶段只从上一阶段 `latest.pt` 继续，并训练到自己的全局 step 边界。
-   学习率全程固定；Gold reset 采样为 90% Gold + 10% 均匀重放的早期 Stake。
+   每次切换先执行 1 个零学习率 update，再用 10 个增量线性升至该阶段目标学习率；同阶段续训
+   保留 warmup 进度。Gold reset 采样为 90% Gold + 10% 均匀重放的早期 Stake。
 
-当前正式运行名为 `Six_Tranformer_Rep-v10-dynamic-20261211`。完整生成配置已提交到
+当前正式运行名为 `Six_Tranformer_Rep-v11-shared-20261211`。完整生成配置已提交到
 [`training/curriculum_config.json`](training/curriculum_config.json)，启动和进度记录见
 [`training/STATUS.md`](training/STATUS.md)。
 
 ## 复现
 
 要求：Python 3.12、Rust 1.88+、`uv`、Git、C/C++ 链接工具链，首次构建依赖时需要网络访问；
-建议至少 32 GB 内存和约 30 GB 可用磁盘。v10 按 Token 桶动态使用 microbatch，
+建议至少 32 GB 内存和约 30 GB 可用磁盘。v11 按 Token 桶动态使用 microbatch，
 从小桶 896 逐步降低到 256 Token 桶的 80，已按 16 GB NVIDIA GPU 实测。
 
 ```bash
@@ -366,7 +387,7 @@ uv run pytest -q
 ./training/run.sh
 ```
 
-脚本会创建 `training/runs/Six_Tranformer_Rep-v10-dynamic-20261211`。checkpoint、运行日志和评估输出
+脚本会创建 `training/runs/Six_Tranformer_Rep-v11-shared-20261211`。checkpoint、运行日志和评估输出
 不进入 Git，应单独发布。
 
 ## 评估

@@ -38,6 +38,13 @@ from prnt.env import (
     GLOBAL_CONTEXT_FEATURE_NAMES,
     GLOBAL_CORE_FEATURES,
     HELD_TAG_FEATURE_START,
+    KIND_BOOSTER,
+    KIND_CONSUMABLE,
+    KIND_HAND,
+    KIND_JOKER,
+    KIND_PACK_CARD,
+    KIND_SHOP_CARD,
+    KIND_VOUCHER,
     MAX_BOOSTER_TOKENS,
     MAX_CONSUMABLE_TOKENS,
     MAX_HAND_TOKENS,
@@ -49,17 +56,12 @@ from prnt.env import (
     NUM_BASE_CARDS,
     NUM_BLINDS,
     NUM_CENTERS,
+    NUM_CHALLENGES,
     NUM_DECK_TOKENS,
     NUM_ENTITY_ACTION_TYPES,
     NUM_HELD_TAG_FEATURES,
     NUM_TAGS,
-    TOK_BOOSTER_START,
-    TOK_CONSUMABLE_START,
-    TOK_HAND_START,
-    TOK_JOKER_START,
-    TOK_PACK_START,
-    TOK_SHOP_CARD_START,
-    TOK_VOUCHER_START,
+    PLAYER_VIEW_AUDIT_FEATURE_START,
     TOKEN_LENGTH_BUCKETS,
     load_center_keys,
     load_content_table,
@@ -78,13 +80,13 @@ from prnt.llm6_arch.model import (
     VOUCHER_TYPE,
     RMSNorm,
 )
-from prnt.model import HAND_SLICE, NUM_KINDS, NUM_SLOTS, BalatroEntityNet, ModelConfig
+from prnt.model import NUM_KINDS, NUM_SLOTS, BalatroEntityNet, ModelConfig
 
 NUM_STAKES = 8
 NUM_DECKS_WITH_FALLBACK = 16
 SEMANTIC_EFFECT_DIM = 28
-OBSERVATION_SCHEMA_VERSION = 9
-MODEL_RELEASE_VERSION = 10
+OBSERVATION_SCHEMA_VERSION = 11
+MODEL_RELEASE_VERSION = 11
 if len(CARD_FEATURE_NAMES) != D_TOKEN:
     raise RuntimeError(
         f"card feature schema has {len(CARD_FEATURE_NAMES)} names, Rust emits {D_TOKEN}"
@@ -362,15 +364,8 @@ class SemanticTransformerBlock(nn.Module):
         effect_bias = torch.tanh(effect_bias / math.sqrt(self.semantic_dim)).to(dtype)
 
         if joker_slots is None:
-            joker_ids = torch.arange(MAX_JOKER_TOKENS, device=base_bias.device)
-            joker_rel = (joker_ids[:, None] - joker_ids[None, :]) + (MAX_JOKER_TOKENS - 1)
             joker_bias = torch.zeros(
                 (1, self.n_heads, seq, seq), device=base_bias.device, dtype=dtype
-            )
-            joker_start = 1 + TOK_JOKER_START
-            joker_stop = joker_start + MAX_JOKER_TOKENS
-            joker_bias[:, :, joker_start:joker_stop, joker_start:joker_stop] = (
-                self.joker_rel_bias[:, joker_rel].to(dtype)
             )
         else:
             joker_slots = joker_slots.long()
@@ -493,6 +488,7 @@ class SixTransformerRepNet(BalatroEntityNet):
         self.blind_state_emb = nn.Embedding(7, d)
         self.tag_emb = nn.Embedding(NUM_TAGS + 1, d)
         self.hand_type_emb = nn.Embedding(13, d)
+        self.challenge_emb = nn.Embedding(NUM_CHALLENGES + 1, d)
         self.blind_slot_pos_emb = nn.Embedding(3, d)
         self.held_tag_pos_emb = nn.Embedding(NUM_HELD_TAG_FEATURES, d)
         self.stake_adapter = nn.Sequential(
@@ -520,6 +516,11 @@ class SixTransformerRepNet(BalatroEntityNet):
             nn.SiLU(),
             nn.Linear(d, d),
         )
+        self.run_semantics_adapter = nn.Sequential(
+            nn.Linear(d, d),
+            nn.SiLU(),
+            nn.Linear(d, d),
+        )
         self.blind_slot_proj = nn.Sequential(
             nn.Linear(5 * d, d),
             nn.SiLU(),
@@ -540,15 +541,15 @@ class SixTransformerRepNet(BalatroEntityNet):
         nn.init.zeros_(self.center_context_adapter[-1].bias)
         nn.init.zeros_(self.blind_select_adapter[-1].weight)
         nn.init.zeros_(self.blind_select_adapter[-1].bias)
+        nn.init.zeros_(self.run_semantics_adapter[-1].weight)
+        nn.init.zeros_(self.run_semantics_adapter[-1].bias)
         self.condition_shift = nn.Parameter(torch.zeros(d))
 
-        # The parent class builds a global Hand/Joker positional prior. This branch treats the
-        # hand as a set and learns Joker order independently in every block, so remove the
-        # inherited parameters instead of silently adding the old Hand-order prior.
-        del self.joker_rel_bias
-        del self.hand_rel_bias
-
-        self.register_buffer("entity_type_ids", self._make_entity_type_ids(), persistent=False)
+        self.register_buffer(
+            "kind_entity_type_ids",
+            self._make_kind_entity_type_ids(),
+            persistent=False,
+        )
         self.register_buffer(
             "semantic_center_effects",
             self._make_semantic_center_effects(),
@@ -556,16 +557,15 @@ class SixTransformerRepNet(BalatroEntityNet):
         )
 
     @staticmethod
-    def _make_entity_type_ids() -> torch.Tensor:
-        types = torch.full((MAX_TOKENS + 1,), FALLBACK_TYPE, dtype=torch.long)
-        types[0] = GLOBAL_TYPE
-        types[1 + TOK_HAND_START : 1 + TOK_JOKER_START] = HAND_TYPE
-        types[1 + TOK_JOKER_START : 1 + TOK_CONSUMABLE_START] = JOKER_TYPE
-        types[1 + TOK_CONSUMABLE_START : 1 + TOK_SHOP_CARD_START] = CONSUMABLE_TYPE
-        types[1 + TOK_SHOP_CARD_START : 1 + TOK_VOUCHER_START] = SHOP_TYPE
-        types[1 + TOK_VOUCHER_START : 1 + TOK_BOOSTER_START] = VOUCHER_TYPE
-        types[1 + TOK_BOOSTER_START : 1 + TOK_PACK_START] = BOOSTER_TYPE
-        types[1 + TOK_PACK_START : 1 + MAX_TOKENS] = PACK_TYPE
+    def _make_kind_entity_type_ids() -> torch.Tensor:
+        types = torch.full((NUM_KINDS,), FALLBACK_TYPE, dtype=torch.long)
+        types[KIND_HAND] = HAND_TYPE
+        types[KIND_JOKER] = JOKER_TYPE
+        types[KIND_CONSUMABLE] = CONSUMABLE_TYPE
+        types[KIND_SHOP_CARD] = SHOP_TYPE
+        types[KIND_VOUCHER] = VOUCHER_TYPE
+        types[KIND_BOOSTER] = BOOSTER_TYPE
+        types[KIND_PACK_CARD] = PACK_TYPE
         return types
 
     @staticmethod
@@ -628,7 +628,7 @@ class SixTransformerRepNet(BalatroEntityNet):
         return {
             "architecture": "six_transformer_rep_lossless_public_context_fixed_loop",
             "release_version": MODEL_RELEASE_VERSION,
-            "implementation_revision": 5,
+            "implementation_revision": 6,
             "model_class": type(self).__name__,
             "model_config": asdict(self.cfg),
             "observation_schema": {
@@ -638,6 +638,7 @@ class SixTransformerRepNet(BalatroEntityNet):
                     "kind": "shared_action_type_x_global_token_pointer",
                     "entity_action_types": NUM_ENTITY_ACTION_TYPES,
                     "token_indices": MAX_TOKENS,
+                    "token_index_semantics": "runtime packed entity position",
                 },
                 "global_features": D_GLOBAL,
                 "global_core_features": GLOBAL_CORE_FEATURES,
@@ -655,6 +656,12 @@ class SixTransformerRepNet(BalatroEntityNet):
                 },
                 "token_features": D_TOKEN,
                 "max_entity_tokens": MAX_TOKENS,
+                "entity_pool": {
+                    "mode": "shared_dynamic",
+                    "preallocated_zone_slices": False,
+                    "packing": "active entities packed contiguously by kind",
+                    "semantic_type_source": "tok_kind",
+                },
                 "token_packing": {
                     "enabled": self.dynamic_tokens,
                     "strategy": (
@@ -668,14 +675,14 @@ class SixTransformerRepNet(BalatroEntityNet):
                         else [MAX_TOKENS + 1]
                     ),
                 },
-                "token_layout": {
-                    "hand": [TOK_HAND_START, MAX_HAND_TOKENS],
-                    "joker": [TOK_JOKER_START, MAX_JOKER_TOKENS],
-                    "consumable": [TOK_CONSUMABLE_START, MAX_CONSUMABLE_TOKENS],
-                    "shop_card": [TOK_SHOP_CARD_START, MAX_SHOP_CARD_TOKENS],
-                    "voucher": [TOK_VOUCHER_START, MAX_VOUCHER_TOKENS],
-                    "booster": [TOK_BOOSTER_START, MAX_BOOSTER_TOKENS],
-                    "pack": [TOK_PACK_START, MAX_PACK_TOKENS],
+                "legacy_zone_sizes": {
+                    "hand": MAX_HAND_TOKENS,
+                    "joker": MAX_JOKER_TOKENS,
+                    "consumable": MAX_CONSUMABLE_TOKENS,
+                    "shop_card": MAX_SHOP_CARD_TOKENS,
+                    "voucher": MAX_VOUCHER_TOKENS,
+                    "booster": MAX_BOOSTER_TOKENS,
+                    "pack": MAX_PACK_TOKENS,
                 },
                 "preview_features": D_PREVIEW,
                 "card_feature_names": list(CARD_FEATURE_NAMES),
@@ -701,6 +708,7 @@ class SixTransformerRepNet(BalatroEntityNet):
                 "blind_state_embedding": 7,
                 "tag_embedding": NUM_TAGS + 1,
                 "hand_type_embedding": 13,
+                "challenge_embedding": NUM_CHALLENGES + 1,
                 "blind_slot_position_embedding": 3,
                 "held_tag_position_embedding": NUM_HELD_TAG_FEATURES,
                 "stake_adapter": "separate MLP, zero-initialized output",
@@ -708,6 +716,7 @@ class SixTransformerRepNet(BalatroEntityNet):
                 "boss_adapter": "separate MLP, zero-initialized output",
                 "center_context_adapter": "shared center/content input, zero-initialized output",
                 "blind_select_adapter": "three blind choices, states, tags, orbital hands",
+                "run_semantics_adapter": "challenge category and most-played hand",
                 "blind_slot_fusion": "per-slot nonlinear encoder before slot sum",
                 "held_tag_fusion": "position-aware nonlinear encoder preserving trigger order",
                 "film": "global token + every transformer block, zero-initialized",
@@ -717,7 +726,7 @@ class SixTransformerRepNet(BalatroEntityNet):
                 "raw_target_and_last_center_ids_retained": True,
             },
             "joker_relative_bias": {
-                "layout": "dynamic token offsets from TOK_JOKER_START",
+                "layout": "runtime Joker slots from tok_slot",
                 "offsets": 2 * MAX_JOKER_TOKENS - 1,
             },
             "semantic_relations": {
@@ -856,7 +865,7 @@ class SixTransformerRepNet(BalatroEntityNet):
         slot_idx = (tok_slot.long() + 1).clamp(0, NUM_SLOTS - 1)
         # Hand is an unordered set. Keep Joker slots because Blueprint/Brainstorm and trigger
         # order matter; all other zones already arrive with slot_pos=-1.
-        slot_idx[:, HAND_SLICE] = 0
+        slot_idx = torch.where(tok_kind == KIND_HAND, torch.zeros_like(slot_idx), slot_idx)
 
         with torch.autocast(device_type=device.type, dtype=torch.bfloat16, enabled=use_bf16):
             content_vec = self.content_table[center_idx]
@@ -1056,11 +1065,23 @@ class SixTransformerRepNet(BalatroEntityNet):
             * (held_tag_idx < NUM_TAGS).unsqueeze(-1)
         ).sum(dim=1)
         blind_select_context = blind_select_context + held_tag_context
+        challenge_idx = global_feats[
+            :,
+            PLAYER_VIEW_AUDIT_FEATURE_START : PLAYER_VIEW_AUDIT_FEATURE_START
+            + NUM_CHALLENGES
+            + 1,
+        ].argmax(dim=-1)
+        most_played_idx = torch.round(global_feats[:, 231] * 12.0).long() - 1
+        most_played_idx = most_played_idx.clamp(0, 12)
+        run_semantics_context = (
+            self.challenge_emb(challenge_idx) + self.hand_type_emb(most_played_idx)
+        )
         condition = self.stake_adapter(self.stake_emb(stake_idx))
         condition = condition + self.deck_adapter(self.deck_emb(deck_idx))
         condition = condition + self.boss_adapter(self.boss_emb(boss_idx))
         condition = condition + self.center_context_adapter(center_context)
         condition = condition + self.blind_select_adapter(blind_select_context)
+        condition = condition + self.run_semantics_adapter(run_semantics_context)
         condition = condition + self.condition_shift
         x = torch.cat(
             [x[:, :1] + condition.to(x.dtype)[:, None, :], x[:, 1:]],
@@ -1080,6 +1101,7 @@ class SixTransformerRepNet(BalatroEntityNet):
         condition: torch.Tensor,
         semantic_effects: torch.Tensor,
         tok_valid: torch.Tensor,
+        tok_kind: torch.Tensor,
         tok_slot: torch.Tensor,
     ) -> tuple[
         torch.Tensor,
@@ -1119,7 +1141,14 @@ class SixTransformerRepNet(BalatroEntityNet):
             1,
             gather_index.unsqueeze(-1).expand(-1, -1, semantic_effects.shape[-1]),
         )
-        compact_types = self.entity_type_ids[gather_index]
+        type_seq = torch.cat(
+            [
+                torch.full((batch, 1), GLOBAL_TYPE, dtype=torch.long, device=device),
+                self.kind_entity_type_ids[tok_kind.long()],
+            ],
+            dim=1,
+        )
+        compact_types = type_seq.gather(1, gather_index)
         compact_effects = self._add_context_synergy(
             compact_effects,
             compact_valid,
@@ -1133,6 +1162,11 @@ class SixTransformerRepNet(BalatroEntityNet):
             dim=1,
         )
         compact_joker_slots = slots_with_global.gather(1, gather_index)
+        compact_joker_slots = torch.where(
+            compact_types == JOKER_TYPE,
+            compact_joker_slots,
+            torch.full_like(compact_joker_slots, -1),
+        )
 
         # SixTransformerRepNet has no dense structural prior. Its per-layer type/effect/Joker
         # biases are rebuilt over the compact tokens; the remaining base bias is key padding.
@@ -1183,6 +1217,18 @@ class SixTransformerRepNet(BalatroEntityNet):
         )
         if not self.dynamic_tokens:
             blocks = list(self.blocks)
+            types = torch.cat(
+                [
+                    torch.full(
+                        (global_feats.shape[0], 1),
+                        GLOBAL_TYPE,
+                        dtype=torch.long,
+                        device=global_feats.device,
+                    ),
+                    self.kind_entity_type_ids[tok_kind.long()],
+                ],
+                dim=1,
+            )
             valid_seq = torch.cat(
                 [
                     torch.ones(
@@ -1197,14 +1243,14 @@ class SixTransformerRepNet(BalatroEntityNet):
             semantic_effects = self._add_context_synergy(
                 semantic_effects,
                 valid_seq,
-                self.entity_type_ids.unsqueeze(0),
+                types,
             )
             x = self._run_conditioned_blocks(
                 x,
                 base_bias,
                 condition,
                 semantic_effects,
-                self.entity_type_ids,
+                types,
                 None,
                 blocks[:1],
             )
@@ -1217,7 +1263,7 @@ class SixTransformerRepNet(BalatroEntityNet):
                     base_bias,
                     condition,
                     semantic_effects,
-                    self.entity_type_ids,
+                    types,
                     None,
                     blocks[1:5],
                 )
@@ -1226,7 +1272,7 @@ class SixTransformerRepNet(BalatroEntityNet):
                 base_bias,
                 condition,
                 semantic_effects,
-                self.entity_type_ids,
+                types,
                 None,
                 blocks[5:],
             )
@@ -1246,6 +1292,7 @@ class SixTransformerRepNet(BalatroEntityNet):
             condition,
             semantic_effects,
             tok_valid,
+            tok_kind,
             tok_slot,
         )
         blocks = list(self.blocks)
@@ -1363,4 +1410,4 @@ class SixTransformerRepNet(BalatroEntityNet):
             tok_feats,
         )
         cls, ent = self._finish_compact_trunk(x, gather_index, compact_valid)
-        return self._apply_heads(cls, ent, tok_valid, play_previews, action_mask)
+        return self._apply_heads(cls, ent, tok_valid, tok_kind, play_previews, action_mask)

@@ -94,6 +94,7 @@ class TrainConfig:
     max_grad_norm: float = 1.0
     lr_muon: float = 1.0e-3
     lr_adam: float = 5.0e-4
+    lr_warmup_updates: int = 0
     ema_decay: float = 0.995
 
     # Logging, eval & checkpoints
@@ -306,6 +307,10 @@ def validate_train_config(cfg: TrainConfig) -> None:
         raise ValueError("clip_eps and max_grad_norm must be positive; target_kl nonnegative")
     if cfg.lr_muon <= 0.0 or cfg.lr_adam <= 0.0:
         raise ValueError("learning rates must be positive")
+    if cfg.lr_warmup_updates < 0:
+        raise ValueError("lr_warmup_updates must be nonnegative")
+    if cfg.lr_warmup_updates > cfg.total_steps // (cfg.num_envs * cfg.rollout_steps):
+        raise ValueError("lr_warmup_updates must not exceed the number of PPO updates")
     if not 0.0 <= cfg.ema_decay < 1.0:
         raise ValueError("ema_decay must be in [0, 1)")
     if cfg.eval_seeds <= 0 or cfg.eval_batch_envs <= 0:
@@ -587,6 +592,23 @@ def train(
     best_eval_ante = -1.0
     evals_since_improve = 0
     lr_scale = 1.0
+    warmup_updates_done = 0
+
+    def current_warmup_fraction() -> float:
+        if cfg.lr_warmup_updates > 0:
+            return min(
+                1.0,
+                warmup_updates_done / cfg.lr_warmup_updates,
+            )
+        return 1.0
+
+    def set_learning_rates() -> float:
+        warmup_fraction = current_warmup_fraction()
+        for pg in opt_muon.param_groups:
+            pg["lr"] = cfg.lr_muon * lr_scale * warmup_fraction
+        for pg in opt_adam.param_groups:
+            pg["lr"] = cfg.lr_adam * lr_scale * warmup_fraction
+        return warmup_fraction
 
     if cfg.resume:
         ckpt = torch.load(cfg.resume, map_location=device, weights_only=False)
@@ -611,17 +633,21 @@ def train(
                 best_win_rate = float(ckpt.get("best_win_rate", -1.0))
                 best_eval_ante = float(ckpt.get("best_eval_ante", -1.0))
                 evals_since_improve = int(ckpt.get("evals_since_improve", 0))
+            warmup_updates_done = int(
+                ckpt.get("warmup_updates_done", 0)
+            )
         # A production curriculum with plateau decay disabled must not inherit a reduced LR
         # scale from an older checkpoint or an aborted experimental configuration.
         if cfg.lr_plateau_patience == 0:
             lr_scale = 1.0
-        # A different run_dir is a new curriculum stage. Its evaluation and plateau history
-        # are not comparable to the previous stake, so start that stage at its configured LR.
-        for pg in opt_muon.param_groups:
-            pg["lr"] = cfg.lr_muon * lr_scale
-        for pg in opt_adam.param_groups:
-            pg["lr"] = cfg.lr_adam * lr_scale
+        # A different run_dir is a new curriculum stage, so its warmup and evaluation history
+        # start from zero; an interrupted stage resumes its recorded warmup progress.
+        if not same_run:
+            warmup_updates_done = 0
+        set_learning_rates()
         ema.num_updates = int(ckpt.get("ema_updates", update_idx))
+    else:
+        set_learning_rates()
 
     if cfg.compile:
         # Token packing selects one of a small fixed set of bucket lengths. Capturing the scalar
@@ -1056,10 +1082,15 @@ def train(
             }
 
             t_upd_start = time.perf_counter()
+            update_lr_warmup_fraction = set_learning_rates()
             stats = ppo_update(
                 model, opt_muon, opt_adam, ema, buf, advantages, returns, cfg, device
             )
             t_upd = time.perf_counter() - t_upd_start
+            warmup_updates_done = min(
+                cfg.lr_warmup_updates,
+                warmup_updates_done + 1,
+            )
 
             global_step += steps_per_update
             update_idx += 1
@@ -1077,6 +1108,10 @@ def train(
                 "train_mean_ante": float(np.mean(ep_antes)) if ep_antes else 0.0,
                 "train_mean_rounds": float(np.mean(ep_rounds)) if ep_rounds else 0.0,
                 "lr_muon": float(opt_muon.param_groups[0]["lr"]),
+                "lr_adam": float(opt_adam.param_groups[0]["lr"]),
+                "lr_scale": float(lr_scale),
+                "lr_warmup_fraction": float(update_lr_warmup_fraction),
+                "lr_warmup_updates_done": float(warmup_updates_done),
                 **stats,
                 **diagnostic_flat,
             }
@@ -1177,6 +1212,7 @@ def train(
                         best_eval_ante=best_eval_ante,
                         evals_since_improve=evals_since_improve,
                         lr_scale=lr_scale,
+                        warmup_updates_done=warmup_updates_done,
                     )
                 else:
                     evals_since_improve += 1
@@ -1187,10 +1223,7 @@ def train(
                     ):
                         lr_scale = max(cfg.lr_min_scale, lr_scale * 0.5)
                         evals_since_improve = 0
-                        for pg in opt_muon.param_groups:
-                            pg["lr"] = cfg.lr_muon * lr_scale
-                        for pg in opt_adam.param_groups:
-                            pg["lr"] = cfg.lr_adam * lr_scale
+                        set_learning_rates()
                         print(
                             f"  [LR PLATEAU] Halving LR -> scale={lr_scale:.3f} "
                             f"(muon={cfg.lr_muon * lr_scale:.2e}, "
@@ -1213,6 +1246,7 @@ def train(
                         best_eval_ante=best_eval_ante,
                         evals_since_improve=evals_since_improve,
                         lr_scale=lr_scale,
+                        warmup_updates_done=warmup_updates_done,
                     )
 
             if cfg.save_every > 0 and update_idx % cfg.save_every == 0:
@@ -1230,6 +1264,7 @@ def train(
                     best_eval_ante=best_eval_ante,
                     evals_since_improve=evals_since_improve,
                     lr_scale=lr_scale,
+                    warmup_updates_done=warmup_updates_done,
                 )
 
             if cfg.log_every > 0 and update_idx % cfg.log_every == 0:
@@ -1284,6 +1319,7 @@ def train(
             best_eval_ante=best_eval_ante,
             evals_since_improve=evals_since_improve,
             lr_scale=lr_scale,
+            warmup_updates_done=warmup_updates_done,
         )
     finally:
         signal.signal(signal.SIGTERM, prev_sigterm)
@@ -1307,6 +1343,7 @@ def _save_ckpt(
     best_eval_ante: float = -1.0,
     evals_since_improve: int = 0,
     lr_scale: float = 1.0,
+    warmup_updates_done: int = 0,
 ) -> None:
     raw_model = _unwrap_model(model)
     experiment_config = getattr(raw_model, "experiment_config", None)
@@ -1324,11 +1361,12 @@ def _save_ckpt(
             "best_eval_ante": best_eval_ante,
             "evals_since_improve": evals_since_improve,
             "lr_scale": lr_scale,
+            "warmup_updates_done": warmup_updates_done,
             "model_config": asdict(mcfg),
             "model_class": type(raw_model).__name__,
             "run_dir": str(run_dir.resolve()) if run_dir is not None else None,
             "resume_semantics": (
-                "policy, EMA, optimizers, step, evaluation and plateau state restored; "
+                "policy, EMA, optimizers, step, evaluation, plateau and LR-warmup state restored; "
                 "environment trajectories and boss-practice buffer are resampled"
             ),
             **checkpoint_extra,
@@ -1403,6 +1441,7 @@ def build_train_parser() -> argparse.ArgumentParser:
     p.add_argument("--d-subset", type=int, default=64)
     p.add_argument("--lr-muon", type=float, default=1.0e-3)
     p.add_argument("--lr-adam", type=float, default=5.0e-4)
+    p.add_argument("--lr-warmup-updates", type=int, default=0)
     p.add_argument("--vf-coef", type=float, default=1.0)
     p.add_argument("--ent-tac", type=float, default=0.003)
     p.add_argument("--ent-mac", type=float, default=0.005)
@@ -1468,6 +1507,7 @@ def train_config_from_args(args: argparse.Namespace) -> TrainConfig:
         d_subset=args.d_subset,
         lr_muon=args.lr_muon,
         lr_adam=args.lr_adam,
+        lr_warmup_updates=getattr(args, "lr_warmup_updates", 0),
         vf_coef=args.vf_coef,
         ent_coef_tac=args.ent_tac,
         ent_coef_mac=args.ent_mac,

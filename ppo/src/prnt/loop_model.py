@@ -168,6 +168,7 @@ class LoopBalatroEntityNet(BalatroEntityNet):
                 cls,
                 ent,
                 tok_valid[active_idx],
+                tok_kind[active_idx],
                 play_previews[active_idx],
                 action_mask[active_idx],
             )

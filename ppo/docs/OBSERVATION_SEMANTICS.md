@@ -1,159 +1,157 @@
-# Semantic P0 observation contract
+# Joker-Zero v11 observation contract
 
-The `Six_Tranformer_Rep` policy receives fixed-capacity arrays written by `balatro-fast`. The
-contract is intentionally about **public player information**, not the complete simulator state:
-unseen deck order, RNG streams, face-down identities, and event-local mutation flags must remain
-hidden.
+The `Six_Tranformer_Rep` policy receives arrays written directly by `balatro-fast`. The contract
+covers every decision-relevant field in the pinned engine's public
+`jackdaw.player_view/1` output while excluding hidden deck order, RNG state, future shop
+contents, face-down identities, and presentation-only identifiers.
 
 ## Input channels
 
 | Channel | Shape per environment | Consumer |
 | --- | --- | --- |
-| `global_feats` | `1315 float32` | scalar context, a 128-slot deck set, and ordered Tag records |
-| `tok_valid` | `255 bool` | key-padding mask and pointer-action validity |
-| `tok_kind` | `255 int16` | entity-kind embedding |
+| `global_feats` | `2284 float32` | scalar context, a 255-record public deck set, and 64 ordered held-Tag records |
+| `tok_valid` | `255 bool` | active-entity mask and shared pointer-action validity |
+| `tok_kind` | `255 int16` | entity-kind embedding and type-relation bias |
 | `tok_center` | `255 int16` | center embedding plus static content projection |
-| `tok_slot` | `255 int16` | ordered Joker slot only; Hand is treated as a set |
-| `tok_feats` | `255 x 46 float32` | dynamic card projection plus semantic effect tags |
-| `play_previews` | `637 x 16 float32` | exact play-subset scoring head |
-| `action_mask` | `3451 bool` | strict legal-action masking |
+| `tok_slot` | `255 int16` | Joker trigger order only; Hand is a set |
+| `tok_feats` | `255 x 88 float32` | dynamic card projection and semantic effect tags |
+| `play_previews` | `637 x 16 float32` | exact legal play-subset scoring previews |
+| `action_mask` | `4090 bool` | exact Rust legality mask |
 
-Both the global vector and every token-feature column participate in a gradient of the policy and
-value heads. A regression test verifies this rather than relying on visual inspection.
-The encoder also asserts that every entity zone fits its fixed capacity; a legal state can never
-be silently truncated.
+All channels participate in a gradient regression test. The encoder fails loudly on an
+observation overflow or an unresolved Play-area card instead of truncating silently.
 
-Production v10 dynamic training uses observation schema v9 and compacts the active entities before
-every forward:
+## Shared entity pool
+
+There are no preallocated Hand, Joker, Consumable, Shop, Voucher, Booster, or Pack slices. Active
+entities are packed contiguously and their type comes from `tok_kind`. Hand cards remain first so
+the ten-card subset window keeps its existing local indices. Jokers retain their local trigger
+order; every other kind is treated as an unordered entity set.
+
+The configured capacity is 255 active entities. It is shared across every entity kind rather
+than divided into legacy zones. The action contract is:
 
 ```text
-1 Global Token + active entities, padded to a fixed bucket
+637 play + 637 discard + 9 meta
++ 11 entity action types x 255 runtime-token pointers
++ target confirm/cancel
+= 4090 actions
 ```
 
-Buckets are `12, 16, 24, 32, 48, 64, 80, 96, 116, 128, 160, 192, 224, 256`. Trunk outputs are
-scattered back to the fixed 255 entity slots before action heads run. A 256-token sequence is the
-supported worst case. Legal per-run Negative/Joker growth above this configured capacity remains
-an explicit overflow condition rather than being silently truncated.
+Entity action IDs use action-type-major order:
+`action_type * MAX_TOKENS + runtime_token_index`.
 
-## Global feature blocks
+## Dynamic execution buckets
 
-The first 272 values retain the AlphaDefect-compatible layout. In particular, `256:272` is the
-15-deck one-hot plus fallback, and indices `0:7` are the phase one-hot.
+The transformer observes one Global Token plus the active entity tokens, padded to:
 
-Indices `272:387` add public context that was absent from the legacy block:
+```text
+12 / 16 / 24 / 32 / 48 / 64 / 80 / 96 / 116 / 128 / 160 / 192 / 224 / 256
+```
 
-| Index | Meaning |
-| ---: | --- |
-| 272 | interest per five dollars, scaled |
-| 273 | shop discount percent |
-| 274 | inflation |
-| 275 | rental rate |
-| 276 | unused discards |
-| 277 | base reroll cost |
-| 278 | starting deck size |
-| 279 | pack size |
-| 280 | Ectoplasm hand-size penalty counter |
-| 281 | maximum shop Jokers |
-| 282 | first Buffoon Pack already generated |
-| 283 | Boss Blind was rerolled |
-| 284-285 | pending next-round hands/discards |
-| 286 | current reroll-cost increase |
-| 287 | Jokers purchased this shop |
-| 288-299 | one-hot last completed poker hand |
-| 300 | at least one hand has been completed |
-| 301-305 | open pack type: Arcana, Celestial, Spectral, Standard, Buffoon |
-| 306 | current blind triggered |
-| 307 | current blind prepped |
-| 308-309 | blind-imposed discard/hand subtraction |
-| 310-311 | current blind multiplier/dollar effect |
-| 312-314 | Small/Big/Boss Blind choice IDs |
-| 315-317 | Small/Big/Boss Blind select states |
-| 318-320 | Small/Big/Boss Blind chip targets |
-| 321-323 | Small/Big/Boss Blind skip Tags |
-| 324-326 | Orbital Tag target hand for each Blind |
-| 327-378 | remaining rank x suit card counts (52 base-card cells) |
-| 379-384 | last hand score: chips, mult, total, dollars, presence, debuff |
-| 385-386 | draw-pile and discard-pile sizes |
+PPO groups each minibatch by exact bucket before gradient accumulation. Measured production
+microbatches on the 16 GiB target GPU are:
 
-Indices `387:1283` are a canonical 128-slot deck set. Each seven-float record contains:
+```text
+896 / 896 / 896 / 896 / 896 / 768 / 640 / 512 / 512 / 448 / 256 / 160 / 112 / 80
+```
+
+On the RTX 5060 Ti used for final verification, the compiled 12-token path ran at about
+8,510 states/s with 3.8 GiB reserved, while the 116-token path ran at about 937 states/s with
+8.7 GiB reserved. The 256-token worst-case path used about 3.1 GiB reserved at microbatch 80.
+
+## Global layout
+
+The global vector is split as follows:
+
+| Range | Meaning |
+| --- | --- |
+| `0:272` | AlphaDefect-compatible scalar, deck, economy, hand-level, and score layout |
+| `272:387` | v10 public context and the three BlindSelect choices |
+| `387:408` | Challenge category: no challenge plus the 20 pinned engine challenges |
+| `408:412` | `win_ante`, `won`, total `hands_played`, and `bankrupt_at` |
+| `412:424` | `visible` flag for each of the 12 poker hands |
+| `424:429` | Cumulative consumable usage: Tarot, Planet, Spectral, Tarot/Planet, All |
+| `429` | Active Blind's public `boss` flag |
+| `430:435` | Last play: presence, played/scoring/event counts, and starting level |
+| `435:2220` | Canonical 255-record public deck-view set |
+| `2220:2284` | 64 ordered held-Tag records |
+
+The pre-existing `272:387` block contains economy rates, current rerolls, all three Blind
+choices, states, chip targets, Tags, Orbital targets, held Boss mutations, exact poker-hand
+levels, vouchers, the unseen-card multiset, shop/pack context, deck one-hot, and last-score
+summary. The three Blind slots are not left to the ordered interpretation of one scalar: the
+model decodes each choice, state, Tag, and Orbital hand into dedicated categorical embeddings.
+
+### Public deck set
+
+Each seven-float deck record contains:
 
 | Slot | Meaning |
 | ---: | --- |
-| 0 | valid deck-view card |
+| 0 | valid public deck-view card |
 | 1 | base card identity |
 | 2 | enhancement center |
 | 3 | edition |
 | 4 | seal |
 | 5 | permanent bonus |
-| 6 | remaining in the draw distribution |
+| 6 | counts as remaining in the deck view |
 
-Records are sorted before encoding, so hidden draw-pile order is not observable. The model fuses
-this set through a masked, permutation-invariant deck encoder rather than a dense projection of
-the flattened layout.
+The set includes draw pile, discard pile, hand, and resolving public card records exactly as the
+public deck view does. It is sorted before encoding, so hidden pile order is not observable. The
+model uses a masked permutation-invariant set encoder, not a dense positional projection.
 
-Indices `1283:1315` preserve up to 32 held Tags in trigger order. Tag identity uses the same
-embedding table as the BlindSelect Tags, while the raw ordered records also remain available.
+The configured deck-record bound is 255. A legal state beyond that bound fails before training;
+it is never silently truncated. Raising the bound changes `D_GLOBAL`, checkpoint schema, and the
+global encoder size, so it requires a new run.
 
-## Card feature blocks
+### Card-token features
 
-Indices `0:29` retain the original visible-card, enhancement, edition, seal, economy, and scoring
-summary fields. The audit changed the remaining features so that no strategic value is overwritten:
+The 88 dynamic features cover:
 
-| Index | Meaning |
-| ---: | --- |
-| 29-31 | all three numeric `ability.extra` table values, independently |
-| 32 | active runtime tally (Temperance/Invisible/Yorick/Loyalty), selected by center semantics |
-| 33 | Perishable remaining rounds, normalized by the run's configured duration |
-| 34 | current To Do List target hand |
-| 35 | accumulated `extra_value` |
-| 36-39 | held-card/round conditioning multipliers and dollar probabilities |
-| 40 | card was played this ante |
-| 41-45 | separate `mult`, `t_mult`, `t_chips`, `bonus`, and `perma_bonus` |
+- face-down, forced, sellable, shaking, target-selected, and visible card shape;
+- rank, suit, nominal value, face-card status, Stone, enhancement, edition, seal, and debuff;
+- Eternal, Perishable, Rental, and pinned stickers;
+- cost, sell value, affordability, and the 25-dollar reserve check;
+- all three numeric `ability.extra` table values;
+- independent `mult`, `t_mult`, `t_chips`, `bonus`, `perma_bonus`, held Mult/XMult, dollar
+  probabilities, extra value, current hand type, size modifiers, and creation-time history;
+- Invisible, Yorick, Loyalty, Caino, Tally, played-this-ante, Coupon, permanent-debuff,
+  queued-Negative-removal, and runtime flags;
+- one-hot rank, suit, enhancement, and seal categories, retained alongside normalized values.
 
-All fields after the early return for a face-down card are hidden. Visible shape, forced selection,
-sellability, shaking, target selection, and face-down status remain available through the public
-prefix.
+Face-down cards expose only fields also present in `player_view`: shape, sellable state, shaking,
+and forced selection. Their center, stickers, and ability values are zeroed.
 
-## Perishable lifecycle
+## Perishable semantics
 
-Perishable uses two independent features:
+Perishable presence and remaining rounds are separate:
 
-- `tok_feats[..., 19]` is `1` whenever the sticker exists, including after expiry.
-- `tok_feats[..., 33]` is `tally / perishable_rounds`; it is `0` when the sticker is absent or the
-  countdown has reached zero.
+- feature 19 is one whenever the sticker exists, including after expiry;
+- feature 33 is `perish_tally / perishable_rounds`.
 
-Therefore an exhausted Perishable is distinguishable from a card that never had the sticker. The
-semantic layer additionally exposes `perishable_urgency` when the remaining countdown is at most
-one round. Face-down cards force all semantic effects to zero.
+An expired, permanently debuffed Joker therefore remains distinguishable from a card that never
+had the sticker. The semantic effect layer additionally exposes Perishable urgency.
 
-The Rust engine decrements Perishable after a completed round. At `5` it survives four completed
-rounds, reaches `1`, then the next completed round sets it to `0`, applies a permanent debuff, and
-removes the Joker's passive effects. The serialized value is part of live-shadow synchronization.
+## Public player-view audit
 
-## Deliberate exclusions
+The following `player_view` groups are represented:
 
-The observation is lossless over public, decision-relevant fields; it is not a serialization of
-the full game state. It deliberately excludes:
+- run, challenge, stake, deck, win target, win state, economy, slots, probabilities, history,
+  current round, shop/reroll state, BlindSelect status, and active Boss mutations;
+- all twelve hand levels and visibility flags;
+- all held vouchers, ordered held Tags, and cumulative consumable-usage totals;
+- Hand, Joker, Consumable, Shop, Booster, Pack, and deck-view card records;
+- active Blind behavior, three Blind choices, skip Tags, and Orbital hand targets;
+- last score, and a summary of the last play trace.
 
-- unseen draw-pile order and future RNG outcomes;
-- face-down rank, suit, center, stickers, ability values, and static effects;
-- render-only labels, animation timestamps, and card `sort_id`;
-- transient within-step flags that are fully resolved before the next decision;
-- derived fields already exactly recoverable from their source fields.
+The following are deliberate exclusions:
 
-The audit covered the engine's `jackdaw.player_view/1` output. Its phase, run, scalar game state,
-current round, three BlindSelect choices, active Blind, hand levels, vouchers, ordered held Tags,
-hand/Jokers/consumables, shop, pack, exact public deck-view set, and last-score summary all feed
-the model. The following presentation/history outputs are not separate inputs:
+- opaque keyed card IDs, which are UI tracking handles rather than gameplay attributes;
+- hidden draw-pile order, RNG streams, and future shop/pack contents;
+- face-down rank, suit, center, stickers, and ability contents;
+- per-event scoring animation detail; its future-relevant result is represented by the complete
+  last-score summary plus last-play counts and level;
+- the transient Play animation area, which must resolve before an action-boundary observation.
 
-- keyed card view IDs, which exist to track identity across the UI;
-- the per-event `last_play` trace, whose future-relevant result is already summarized;
-- cumulative consumable-usage counters, which do not alter future transitions;
-- the transient `play` animation area, which contains no decision state at action boundaries.
-
-The hidden-resampling test checks byte-for-byte equality of every observation channel after deck
-and RNG resampling, so these exclusions do not become accidental leakage channels.
-
-The Rust extension exports both feature-name lists, and the Python model consumes those exact
-names. The lists are copied into checkpoint metadata, so a schema change cannot be resumed under
-an older model by accident.
+These exclusions are covered by hidden-state resampling tests that require byte-identical inputs.

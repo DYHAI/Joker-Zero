@@ -21,14 +21,11 @@ use crate::constants::{
     ACT_CANCEL_TARGET, ACT_CASH_OUT, ACT_CONFIRM_TARGET, ACT_DISCARD_START, ACT_ENTITY_ACTION_END,
     ACT_ENTITY_ACTION_START, ACT_META_START, ACT_NEXT_ROUND, ACT_PLAY_START, ACT_REROLL_BOSS,
     ACT_REROLL_SHOP, ACT_SELECT_BLIND, ACT_SKIP_BLIND, ACT_SKIP_PACK, ACT_SORT_HAND_RANK,
-    ACT_SORT_HAND_SUIT, ACT_SWAP_HAND_RIGHT_START, ACT_SWAP_JOKER_RIGHT_START,
-    ACT_TARGET_CARD_START, ACTION_DIM, ENTITY_ACTION_BUY_AND_USE, ENTITY_ACTION_BUY_SHOP,
-    ENTITY_ACTION_OPEN_BOOSTER, ENTITY_ACTION_PICK_PACK, ENTITY_ACTION_REDEEM_VOUCHER,
-    ENTITY_ACTION_SELL_CONSUMABLE, ENTITY_ACTION_SELL_JOKER, ENTITY_ACTION_USE_CONSUMABLE,
-    HAND_WINDOW, MAX_BOOSTER_TOKENS, MAX_CONSUMABLE_TOKENS, MAX_HAND_TOKENS, MAX_JOKER_TOKENS,
-    MAX_PACK_TOKENS, MAX_SHOP_CARD_TOKENS, MAX_TOKENS, MAX_VOUCHER_TOKENS, SUBSETS,
-    TOK_BOOSTER_START, TOK_CONSUMABLE_START, TOK_JOKER_START, TOK_PACK_START, TOK_SHOP_CARD_START,
-    TOK_VOUCHER_START, entity_action_id,
+    ACT_SORT_HAND_SUIT, ACT_TARGET_CARD_START, ACTION_DIM, ENTITY_ACTION_BUY_AND_USE,
+    ENTITY_ACTION_BUY_SHOP, ENTITY_ACTION_OPEN_BOOSTER, ENTITY_ACTION_PICK_PACK,
+    ENTITY_ACTION_REDEEM_VOUCHER, ENTITY_ACTION_SELL_CONSUMABLE, ENTITY_ACTION_SELL_JOKER,
+    ENTITY_ACTION_SWAP_HAND_RIGHT, ENTITY_ACTION_SWAP_JOKER_RIGHT, ENTITY_ACTION_TARGET_HAND,
+    ENTITY_ACTION_USE_CONSUMABLE, HAND_WINDOW, MAX_TOKENS, SUBSETS, entity_action_id,
 };
 use crate::obs::{ObsOut, TargetSelectView, encode_obs};
 use crate::preview::compute_play_previews;
@@ -58,7 +55,7 @@ struct PendingTarget {
     check_use: bool,
     min_cards: usize,
     max_cards: usize,
-    selected_mask: u32,
+    selected_mask: [u64; 4],
 }
 
 #[derive(Clone, Copy, Debug, Default)]
@@ -273,6 +270,64 @@ impl SingleEnv {
             .position(|c| c.ability.forced_selection)
     }
 
+    fn token_counts(&self) -> (usize, usize, usize, usize, usize, usize, usize) {
+        let gs = &self.game.gs;
+        (
+            gs.areas.hand().len(),
+            gs.areas.jokers().len(),
+            gs.areas.consumables().len(),
+            gs.areas.shop_jokers().len(),
+            gs.areas.shop_vouchers().len(),
+            gs.areas.shop_booster().len(),
+            gs.areas.pack_cards().len(),
+        )
+    }
+
+    fn token_index_for_local(&self, area: AreaId, local_index: usize) -> Option<usize> {
+        let (hand, jokers, consumables, shop, vouchers, boosters, _) = self.token_counts();
+        let offset = match area {
+            AreaId::Hand => 0,
+            AreaId::Jokers => hand,
+            AreaId::Consumables => hand + jokers,
+            AreaId::ShopJokers => hand + jokers + consumables,
+            AreaId::ShopVouchers => hand + jokers + consumables + shop,
+            AreaId::ShopBooster => hand + jokers + consumables + shop + vouchers,
+            AreaId::PackCards => hand + jokers + consumables + shop + vouchers + boosters,
+            _ => return None,
+        };
+        let len = match area {
+            AreaId::Hand => hand,
+            AreaId::Jokers => jokers,
+            AreaId::Consumables => consumables,
+            AreaId::ShopJokers => shop,
+            AreaId::ShopVouchers => vouchers,
+            AreaId::ShopBooster => boosters,
+            AreaId::PackCards => self.game.gs.areas.pack_cards().len(),
+            _ => 0,
+        };
+        (local_index < len).then_some(offset + local_index)
+    }
+
+    fn local_index_for_token(&self, area: AreaId, token_index: usize) -> Option<usize> {
+        let (hand, jokers, consumables, shop, vouchers, boosters, pack) = self.token_counts();
+        let (offset, len) = match area {
+            AreaId::Hand => (0, hand),
+            AreaId::Jokers => (hand, jokers),
+            AreaId::Consumables => (hand + jokers, consumables),
+            AreaId::ShopJokers => (hand + jokers + consumables, shop),
+            AreaId::ShopVouchers => (hand + jokers + consumables + shop, vouchers),
+            AreaId::ShopBooster => (hand + jokers + consumables + shop + vouchers, boosters),
+            AreaId::PackCards => (
+                hand + jokers + consumables + shop + vouchers + boosters,
+                pack,
+            ),
+            _ => return None,
+        };
+        (offset..offset + len)
+            .contains(&token_index)
+            .then_some(token_index - offset)
+    }
+
     /// True if this step belongs to the slow macro (between-blind) SMDP chain.
     pub fn is_macro_step(&self) -> bool {
         self.game.gs.phase != Phase::SelectingHand
@@ -292,15 +347,28 @@ impl SingleEnv {
     }
 
     /// Extract selected hand indices from a bitmask in ascending slot order.
-    fn mask_to_indices(mask: u32) -> Vec<usize> {
-        let mut out = Vec::with_capacity(mask.count_ones() as usize);
-        let mut m = mask;
-        while m != 0 {
-            let bit = m.trailing_zeros() as usize;
-            out.push(bit);
-            m &= m - 1;
+    fn mask_to_indices(mask: [u64; 4]) -> Vec<usize> {
+        let mut out = Vec::with_capacity(mask.iter().map(|word| word.count_ones() as usize).sum());
+        for (word_idx, mut word) in mask.into_iter().enumerate() {
+            while word != 0 {
+                let bit = word.trailing_zeros() as usize;
+                out.push(word_idx * 64 + bit);
+                word &= word - 1;
+            }
         }
         out
+    }
+
+    fn target_selected(mask: &[u64; 4], index: usize) -> bool {
+        index < MAX_TOKENS && (mask[index / 64] & (1u64 << (index % 64))) != 0
+    }
+
+    fn target_selected_count(mask: &[u64; 4]) -> usize {
+        mask.iter().map(|word| word.count_ones() as usize).sum()
+    }
+
+    fn set_target_selected(mask: &mut [u64; 4], index: usize) {
+        mask[index / 64] |= 1u64 << (index % 64);
     }
 
     /// Build the exact legality mask over `ACTION_DIM` (`0` = illegal, `1` = legal).
@@ -316,20 +384,21 @@ impl SingleEnv {
         // Sub-phase: selecting 1..=max_cards hand targets for a chosen Tarot/Spectral.
         // Monotonic (add-only): once selected, a card is masked out so toggling cannot loop.
         if let Some(pt) = self.pending_target {
-            let hand_len = gs.areas.hand().len().min(MAX_HAND_TOKENS);
-            let cur_count = pt.selected_mask.count_ones() as usize;
+            let hand_len = gs.areas.hand().len();
+            let cur_count = Self::target_selected_count(&pt.selected_mask);
             let mut any_select_legal = false;
 
             if cur_count < pt.max_cards {
                 for i in 0..hand_len {
-                    let bit = 1u32 << i;
-                    if (pt.selected_mask & bit) != 0 {
+                    if Self::target_selected(&pt.selected_mask, i) {
                         continue;
                     }
                     // If adding card `i` hits max_cards, ensure the resulting target set is usable
                     // (e.g. prevents Aura from selecting an already-editioned dead-end card).
                     if cur_count + 1 == pt.max_cards {
-                        let next_sel = Self::mask_to_indices(pt.selected_mask | bit);
+                        let mut next_mask = pt.selected_mask;
+                        Self::set_target_selected(&mut next_mask, i);
+                        let next_sel = Self::mask_to_indices(next_mask);
                         if !self
                             .game
                             .usable_with(pt.card_sort_id, &next_sel, pt.check_use)
@@ -337,7 +406,7 @@ impl SingleEnv {
                             continue;
                         }
                     }
-                    mask[ACT_TARGET_CARD_START + i] = 1;
+                    mask[entity_action_id(ENTITY_ACTION_TARGET_HAND, i)] = 1;
                     any_select_legal = true;
                 }
             }
@@ -423,29 +492,29 @@ impl SingleEnv {
             Phase::Shop => {
                 for act in self.game.legal_actions() {
                     match act {
-                        Action::BuyCard(i) if i < MAX_SHOP_CARD_TOKENS => {
-                            mask[entity_action_id(
-                                ENTITY_ACTION_BUY_SHOP,
-                                TOK_SHOP_CARD_START + i,
-                            )] = 1;
+                        Action::BuyCard(i) => {
+                            let token = self
+                                .token_index_for_local(AreaId::ShopJokers, i)
+                                .expect("legal shop card token");
+                            mask[entity_action_id(ENTITY_ACTION_BUY_SHOP, token)] = 1;
                         }
-                        Action::BuyAndUse { index: i, .. } if i < MAX_SHOP_CARD_TOKENS => {
-                            mask[entity_action_id(
-                                ENTITY_ACTION_BUY_AND_USE,
-                                TOK_SHOP_CARD_START + i,
-                            )] = 1;
+                        Action::BuyAndUse { index: i, .. } => {
+                            let token = self
+                                .token_index_for_local(AreaId::ShopJokers, i)
+                                .expect("legal buy-and-use token");
+                            mask[entity_action_id(ENTITY_ACTION_BUY_AND_USE, token)] = 1;
                         }
-                        Action::RedeemVoucher(i) if i < MAX_VOUCHER_TOKENS => {
-                            mask[entity_action_id(
-                                ENTITY_ACTION_REDEEM_VOUCHER,
-                                TOK_VOUCHER_START + i,
-                            )] = 1;
+                        Action::RedeemVoucher(i) => {
+                            let token = self
+                                .token_index_for_local(AreaId::ShopVouchers, i)
+                                .expect("legal voucher token");
+                            mask[entity_action_id(ENTITY_ACTION_REDEEM_VOUCHER, token)] = 1;
                         }
-                        Action::OpenBooster(i) if i < MAX_BOOSTER_TOKENS => {
-                            mask[entity_action_id(
-                                ENTITY_ACTION_OPEN_BOOSTER,
-                                TOK_BOOSTER_START + i,
-                            )] = 1;
+                        Action::OpenBooster(i) => {
+                            let token = self
+                                .token_index_for_local(AreaId::ShopBooster, i)
+                                .expect("legal booster token");
+                            mask[entity_action_id(ENTITY_ACTION_OPEN_BOOSTER, token)] = 1;
                         }
                         Action::Reroll => mask[ACT_REROLL_SHOP] = 1,
                         Action::NextRound => mask[ACT_NEXT_ROUND] = 1,
@@ -456,8 +525,11 @@ impl SingleEnv {
             Phase::PackOpening => {
                 for act in self.game.legal_actions() {
                     match act {
-                        Action::PickPackCard { index: i, .. } if i < MAX_PACK_TOKENS => {
-                            mask[entity_action_id(ENTITY_ACTION_PICK_PACK, TOK_PACK_START + i)] = 1;
+                        Action::PickPackCard { index: i, .. } => {
+                            let token = self
+                                .token_index_for_local(AreaId::PackCards, i)
+                                .expect("legal pack token");
+                            mask[entity_action_id(ENTITY_ACTION_PICK_PACK, token)] = 1;
                         }
                         Action::SkipPack => mask[ACT_SKIP_PACK] = 1,
                         _ => {}
@@ -471,23 +543,23 @@ impl SingleEnv {
         }
 
         // Anytime actions: Sell Jokers, Sell Consumables, Use Consumables, Swap Jokers.
-        for (i, j) in gs.areas.jokers().iter().take(MAX_JOKER_TOKENS).enumerate() {
+        for (i, j) in gs.areas.jokers().iter().enumerate() {
             if jackdaw_core::legal::can_sell(j, AreaId::Jokers) {
-                mask[entity_action_id(ENTITY_ACTION_SELL_JOKER, TOK_JOKER_START + i)] = 1;
+                let token = self
+                    .token_index_for_local(AreaId::Jokers, i)
+                    .expect("legal Joker token");
+                mask[entity_action_id(ENTITY_ACTION_SELL_JOKER, token)] = 1;
             }
         }
-        for (i, c) in gs
-            .areas
-            .consumables()
-            .iter()
-            .take(MAX_CONSUMABLE_TOKENS)
-            .enumerate()
-        {
+        for (i, c) in gs.areas.consumables().iter().enumerate() {
+            let token = self
+                .token_index_for_local(AreaId::Consumables, i)
+                .expect("legal consumable token");
             if jackdaw_core::legal::can_sell(c, AreaId::Consumables) {
-                mask[entity_action_id(ENTITY_ACTION_SELL_CONSUMABLE, TOK_CONSUMABLE_START + i)] = 1;
+                mask[entity_action_id(ENTITY_ACTION_SELL_CONSUMABLE, token)] = 1;
             }
             if self.game.consumable_usable(c.sort_id, true) {
-                mask[entity_action_id(ENTITY_ACTION_USE_CONSUMABLE, TOK_CONSUMABLE_START + i)] = 1;
+                mask[entity_action_id(ENTITY_ACTION_USE_CONSUMABLE, token)] = 1;
             }
         }
         if can_free_move {
@@ -497,7 +569,7 @@ impl SingleEnv {
 
     fn mark_joker_swaps(&self, mask: &mut [u8]) {
         let jokers = self.game.gs.areas.jokers();
-        let n = jokers.len().min(MAX_JOKER_TOKENS);
+        let n = jokers.len();
         if n <= 1 {
             return;
         }
@@ -511,14 +583,17 @@ impl SingleEnv {
             next_j.swap(i, i + 1);
             let h = order_hash(&next_j, &h_ids);
             if !self.visited_orders.contains(&h) {
-                mask[ACT_SWAP_JOKER_RIGHT_START + i] = 1;
+                let token = self
+                    .token_index_for_local(AreaId::Jokers, i)
+                    .expect("legal Joker swap token");
+                mask[entity_action_id(ENTITY_ACTION_SWAP_JOKER_RIGHT, token)] = 1;
             }
         }
     }
 
     fn mark_hand_swaps(&self, mask: &mut [u8]) {
         let hand = self.game.gs.areas.hand();
-        let n = hand.len().min(MAX_HAND_TOKENS);
+        let n = hand.len();
         if n <= 1 {
             return;
         }
@@ -529,7 +604,7 @@ impl SingleEnv {
             next_h.swap(i, i + 1);
             let h = order_hash(&j_ids, &next_h);
             if !self.visited_orders.contains(&h) {
-                mask[ACT_SWAP_HAND_RIGHT_START + i] = 1;
+                mask[entity_action_id(ENTITY_ACTION_SWAP_HAND_RIGHT, i)] = 1;
             }
         }
     }
@@ -594,11 +669,11 @@ impl SingleEnv {
                 .config_num("max_highlighted")
                 .map_or(min_cards, |v| v as usize)
         };
-        let mut selected_mask = 0u32;
+        let mut selected_mask = [0u64; 4];
         if let Some(forced) = self.forced_card_index()
-            && forced < MAX_HAND_TOKENS
+            && forced < MAX_TOKENS
         {
-            selected_mask |= 1u32 << forced;
+            Self::set_target_selected(&mut selected_mask, forced);
         }
         self.pending_target = Some(PendingTarget {
             kind,
@@ -627,16 +702,14 @@ impl SingleEnv {
         let mut refused = false;
 
         if let Some(mut pt) = self.pending_target {
-            if (ACT_TARGET_CARD_START..ACT_TARGET_CARD_START + MAX_HAND_TOKENS).contains(&action_id)
-            {
+            if (ACT_TARGET_CARD_START..ACT_TARGET_CARD_START + MAX_TOKENS).contains(&action_id) {
                 let idx = action_id - ACT_TARGET_CARD_START;
-                let bit = 1u32 << idx;
-                let hand_len = self.game.gs.areas.hand().len().min(MAX_HAND_TOKENS);
+                let hand_len = self.game.gs.areas.hand().len();
                 if idx < hand_len
-                    && (pt.selected_mask & bit) == 0
-                    && (pt.selected_mask.count_ones() as usize) < pt.max_cards
+                    && !Self::target_selected(&pt.selected_mask, idx)
+                    && Self::target_selected_count(&pt.selected_mask) < pt.max_cards
                 {
-                    pt.selected_mask |= bit;
+                    Self::set_target_selected(&mut pt.selected_mask, idx);
                     self.pending_target = Some(pt);
                 } else {
                     refused = true;
@@ -699,103 +772,136 @@ impl SingleEnv {
                 let entity_action = offset / MAX_TOKENS;
                 let token_index = offset % MAX_TOKENS;
                 match entity_action {
-                    ENTITY_ACTION_BUY_SHOP
-                        if (TOK_SHOP_CARD_START..TOK_VOUCHER_START).contains(&token_index) =>
-                    {
-                        Some(Action::BuyCard(token_index - TOK_SHOP_CARD_START))
-                    }
-                    ENTITY_ACTION_BUY_AND_USE
-                        if (TOK_SHOP_CARD_START..TOK_VOUCHER_START).contains(&token_index) =>
-                    {
-                        let idx = token_index - TOK_SHOP_CARD_START;
-                        if let Some(c) = self.game.gs.areas.shop_jokers().get(idx).copied() {
-                            if self.maybe_start_target_select(
-                                PendingKind::BuyAndUse(idx),
-                                c.sort_id,
-                                c.center,
-                                false,
-                            ) {
-                                None
-                            } else {
-                                Some(Action::BuyAndUse {
-                                    index: idx,
-                                    targets: None,
+                    ENTITY_ACTION_BUY_SHOP => self
+                        .local_index_for_token(AreaId::ShopJokers, token_index)
+                        .map(Action::BuyCard),
+                    ENTITY_ACTION_BUY_AND_USE => {
+                        if let Some(idx) =
+                            self.local_index_for_token(AreaId::ShopJokers, token_index)
+                        {
+                            self.game
+                                .gs
+                                .areas
+                                .shop_jokers()
+                                .get(idx)
+                                .copied()
+                                .and_then(|c| {
+                                    if self.maybe_start_target_select(
+                                        PendingKind::BuyAndUse(idx),
+                                        c.sort_id,
+                                        c.center,
+                                        false,
+                                    ) {
+                                        None
+                                    } else {
+                                        Some(Action::BuyAndUse {
+                                            index: idx,
+                                            targets: None,
+                                        })
+                                    }
                                 })
-                            }
                         } else {
                             refused = true;
                             None
                         }
                     }
-                    ENTITY_ACTION_REDEEM_VOUCHER
-                        if (TOK_VOUCHER_START..TOK_BOOSTER_START).contains(&token_index) =>
-                    {
-                        Some(Action::RedeemVoucher(token_index - TOK_VOUCHER_START))
-                    }
-                    ENTITY_ACTION_OPEN_BOOSTER
-                        if (TOK_BOOSTER_START..TOK_PACK_START).contains(&token_index) =>
-                    {
-                        Some(Action::OpenBooster(token_index - TOK_BOOSTER_START))
-                    }
-                    ENTITY_ACTION_PICK_PACK
-                        if (TOK_PACK_START..MAX_TOKENS).contains(&token_index) =>
-                    {
-                        let idx = token_index - TOK_PACK_START;
-                        if let Some(c) = self.game.gs.areas.pack_cards().get(idx).copied() {
-                            if c.center().consumeable
-                                && self.maybe_start_target_select(
-                                    PendingKind::PickPackCard(idx),
-                                    c.sort_id,
-                                    c.center,
-                                    true,
-                                )
-                            {
-                                None
-                            } else {
-                                Some(Action::PickPackCard {
-                                    index: idx,
-                                    targets: None,
+                    ENTITY_ACTION_REDEEM_VOUCHER => self
+                        .local_index_for_token(AreaId::ShopVouchers, token_index)
+                        .map(Action::RedeemVoucher),
+                    ENTITY_ACTION_OPEN_BOOSTER => self
+                        .local_index_for_token(AreaId::ShopBooster, token_index)
+                        .map(Action::OpenBooster),
+                    ENTITY_ACTION_PICK_PACK => {
+                        if let Some(idx) =
+                            self.local_index_for_token(AreaId::PackCards, token_index)
+                        {
+                            self.game
+                                .gs
+                                .areas
+                                .pack_cards()
+                                .get(idx)
+                                .copied()
+                                .and_then(|c| {
+                                    if c.center().consumeable
+                                        && self.maybe_start_target_select(
+                                            PendingKind::PickPackCard(idx),
+                                            c.sort_id,
+                                            c.center,
+                                            true,
+                                        )
+                                    {
+                                        None
+                                    } else {
+                                        Some(Action::PickPackCard {
+                                            index: idx,
+                                            targets: None,
+                                        })
+                                    }
                                 })
-                            }
                         } else {
                             refused = true;
                             None
                         }
                     }
-                    ENTITY_ACTION_SELL_JOKER
-                        if (TOK_JOKER_START..TOK_CONSUMABLE_START).contains(&token_index) =>
-                    {
-                        Some(Action::SellCard {
+                    ENTITY_ACTION_SELL_JOKER => self
+                        .local_index_for_token(AreaId::Jokers, token_index)
+                        .map(|index| Action::SellCard {
                             area: AreaId::Jokers,
-                            index: token_index - TOK_JOKER_START,
-                        })
-                    }
-                    ENTITY_ACTION_SELL_CONSUMABLE
-                        if (TOK_CONSUMABLE_START..TOK_SHOP_CARD_START).contains(&token_index) =>
-                    {
-                        Some(Action::SellCard {
+                            index,
+                        }),
+                    ENTITY_ACTION_SELL_CONSUMABLE => self
+                        .local_index_for_token(AreaId::Consumables, token_index)
+                        .map(|index| Action::SellCard {
                             area: AreaId::Consumables,
-                            index: token_index - TOK_CONSUMABLE_START,
-                        })
-                    }
-                    ENTITY_ACTION_USE_CONSUMABLE
-                        if (TOK_CONSUMABLE_START..TOK_SHOP_CARD_START).contains(&token_index) =>
-                    {
-                        let idx = token_index - TOK_CONSUMABLE_START;
-                        if let Some(c) = self.game.gs.areas.consumables().get(idx).copied() {
-                            if self.maybe_start_target_select(
-                                PendingKind::UseConsumable(idx),
-                                c.sort_id,
-                                c.center,
-                                true,
-                            ) {
-                                None
-                            } else {
-                                Some(Action::UseConsumable {
-                                    index: idx,
-                                    targets: None,
+                            index,
+                        }),
+                    ENTITY_ACTION_USE_CONSUMABLE => {
+                        if let Some(idx) =
+                            self.local_index_for_token(AreaId::Consumables, token_index)
+                        {
+                            self.game
+                                .gs
+                                .areas
+                                .consumables()
+                                .get(idx)
+                                .copied()
+                                .and_then(|c| {
+                                    if self.maybe_start_target_select(
+                                        PendingKind::UseConsumable(idx),
+                                        c.sort_id,
+                                        c.center,
+                                        true,
+                                    ) {
+                                        None
+                                    } else {
+                                        Some(Action::UseConsumable {
+                                            index: idx,
+                                            targets: None,
+                                        })
+                                    }
                                 })
-                            }
+                        } else {
+                            refused = true;
+                            None
+                        }
+                    }
+                    ENTITY_ACTION_TARGET_HAND => {
+                        refused = true;
+                        None
+                    }
+                    ENTITY_ACTION_SWAP_JOKER_RIGHT => {
+                        if let Some(idx) = self.local_index_for_token(AreaId::Jokers, token_index) {
+                            is_free_move = true;
+                            Some(Action::SwapJokersRight(idx))
+                        } else {
+                            refused = true;
+                            None
+                        }
+                    }
+                    ENTITY_ACTION_SWAP_HAND_RIGHT => {
+                        if let Some(idx) = self.local_index_for_token(AreaId::Hand, token_index) {
+                            is_free_move = true;
+                            Some(Action::SwapHandRight(idx))
                         } else {
                             refused = true;
                             None
@@ -806,14 +912,6 @@ impl SingleEnv {
                         None
                     }
                 }
-            } else if (ACT_SWAP_JOKER_RIGHT_START..ACT_SWAP_HAND_RIGHT_START).contains(&action_id) {
-                is_free_move = true;
-                Some(Action::SwapJokersRight(
-                    action_id - ACT_SWAP_JOKER_RIGHT_START,
-                ))
-            } else if (ACT_SWAP_HAND_RIGHT_START..ACT_TARGET_CARD_START).contains(&action_id) {
-                is_free_move = true;
-                Some(Action::SwapHandRight(action_id - ACT_SWAP_HAND_RIGHT_START))
             } else {
                 refused = true;
                 None

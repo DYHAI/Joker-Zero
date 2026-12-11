@@ -35,18 +35,14 @@ from jackdaw.engine.actions import (
     UseConsumable,
 )
 
+from prnt import env as _fast_env
 from prnt.env import (
     ACTION_DIM,
     MAX_HAND_TOKENS,
     NUM_SUBSETS,
-    TOK_BOOSTER_START,
-    TOK_CONSUMABLE_START,
-    TOK_JOKER_START,
-    TOK_PACK_START,
-    TOK_SHOP_CARD_START,
-    TOK_VOUCHER_START,
     FastBalatroVecEnv,
     entity_action_id,
+    entity_token_index,
     load_subset_table,
 )
 from prnt.live_steam import (
@@ -67,7 +63,6 @@ from prnt.live_steam import (
     ACT_SORT_HAND_RANK,
     ACT_SORT_HAND_SUIT,
     ACT_SWAP_HAND_RIGHT_START,
-    ACT_SWAP_JOKER_RIGHT_START,
     ACT_TARGET_CARD_START,
     PendingTargetState,
     UrllibLiveBackend,
@@ -79,8 +74,11 @@ from prnt.live_steam import (
     normalize_deck,
     normalize_stake,
     play_live_game,
+    token_counts_from_game,
 )
 from prnt.model import BalatroEntityNet, ModelConfig
+
+SHARED_COUNTS = (48, 32, 126, 6, 33, 4, 6)
 
 
 def test_action_id_translation_all_families() -> None:
@@ -109,36 +107,85 @@ def test_action_id_translation_all_families() -> None:
     assert action_id_to_jackdaw_action(ACT_SORT_HAND_SUIT) == SortHand(mode="suit")
 
     # Shop / Pack / Inventory entity pointer actions.
-    buy_shop_2 = entity_action_id("buy_shop", TOK_SHOP_CARD_START + 2)
-    buy_use_1 = entity_action_id("buy_and_use", TOK_SHOP_CARD_START + 1)
-    voucher_0 = entity_action_id("redeem_voucher", TOK_VOUCHER_START)
-    booster_1 = entity_action_id("open_booster", TOK_BOOSTER_START + 1)
-    pick_3 = entity_action_id("pick_pack", TOK_PACK_START + 3)
-    sell_joker_5 = entity_action_id("sell_joker", TOK_JOKER_START + 5)
-    sell_cons_2 = entity_action_id("sell_consumable", TOK_CONSUMABLE_START + 2)
-    use_cons_1 = entity_action_id("use_consumable", TOK_CONSUMABLE_START + 1)
-    assert action_id_to_jackdaw_action(buy_shop_2) == BuyCard(shop_index=2)
-    assert action_id_to_jackdaw_action(buy_use_1) == BuyAndUse(
+    buy_shop_2 = entity_action_id(
+        "buy_shop",
+        entity_token_index(_fast_env.ENTITY_ACTION_BUY_SHOP, 2, SHARED_COUNTS),
+    )
+    buy_use_1 = entity_action_id(
+        "buy_and_use",
+        entity_token_index(_fast_env.ENTITY_ACTION_BUY_AND_USE, 1, SHARED_COUNTS),
+    )
+    voucher_0 = entity_action_id(
+        "redeem_voucher",
+        entity_token_index(_fast_env.ENTITY_ACTION_REDEEM_VOUCHER, 0, SHARED_COUNTS),
+    )
+    booster_1 = entity_action_id(
+        "open_booster",
+        entity_token_index(_fast_env.ENTITY_ACTION_OPEN_BOOSTER, 1, SHARED_COUNTS),
+    )
+    pick_3 = entity_action_id(
+        "pick_pack",
+        entity_token_index(_fast_env.ENTITY_ACTION_PICK_PACK, 3, SHARED_COUNTS),
+    )
+    sell_joker_5 = entity_action_id(
+        "sell_joker",
+        entity_token_index(_fast_env.ENTITY_ACTION_SELL_JOKER, 5, SHARED_COUNTS),
+    )
+    sell_cons_2 = entity_action_id(
+        "sell_consumable",
+        entity_token_index(_fast_env.ENTITY_ACTION_SELL_CONSUMABLE, 2, SHARED_COUNTS),
+    )
+    use_cons_1 = entity_action_id(
+        "use_consumable",
+        entity_token_index(_fast_env.ENTITY_ACTION_USE_CONSUMABLE, 1, SHARED_COUNTS),
+    )
+    assert action_id_to_jackdaw_action(buy_shop_2, token_counts=SHARED_COUNTS) == BuyCard(
+        shop_index=2
+    )
+    assert action_id_to_jackdaw_action(buy_use_1, token_counts=SHARED_COUNTS) == BuyAndUse(
         shop_index=1, target_indices=None
     )
-    assert action_id_to_jackdaw_action(voucher_0) == RedeemVoucher(card_index=0)
-    assert action_id_to_jackdaw_action(booster_1) == OpenBooster(card_index=1)
-    assert action_id_to_jackdaw_action(pick_3, targets=(0, 4)) == PickPackCard(
+    assert action_id_to_jackdaw_action(voucher_0, token_counts=SHARED_COUNTS) == RedeemVoucher(
+        card_index=0
+    )
+    assert action_id_to_jackdaw_action(booster_1, token_counts=SHARED_COUNTS) == OpenBooster(
+        card_index=1
+    )
+    assert action_id_to_jackdaw_action(
+        pick_3, targets=(0, 4), token_counts=SHARED_COUNTS
+    ) == PickPackCard(
         card_index=3, target_indices=(0, 4)
     )
-    assert action_id_to_jackdaw_action(sell_joker_5) == SellCard(
+    assert action_id_to_jackdaw_action(sell_joker_5, token_counts=SHARED_COUNTS) == SellCard(
         area="jokers", card_index=5
     )
-    assert action_id_to_jackdaw_action(sell_cons_2) == SellCard(
+    assert action_id_to_jackdaw_action(sell_cons_2, token_counts=SHARED_COUNTS) == SellCard(
         area="consumables", card_index=2
     )
     assert action_id_to_jackdaw_action(
-        use_cons_1, targets=(1, 2)
+        use_cons_1, targets=(1, 2), token_counts=SHARED_COUNTS
     ) == UseConsumable(card_index=1, target_indices=(1, 2))
+    with pytest.raises(ValueError, match="does not accept"):
+        action_id_to_jackdaw_action(
+            entity_action_id("sell_joker", 80),
+            token_counts=SHARED_COUNTS,
+        )
 
     # Ordering swaps (1337..1370)
-    assert action_id_to_jackdaw_action(ACT_SWAP_JOKER_RIGHT_START + 3) == SwapJokersRight(idx=3)
-    assert action_id_to_jackdaw_action(ACT_SWAP_HAND_RIGHT_START + 7) == SwapHandRight(idx=7)
+    assert action_id_to_jackdaw_action(
+        entity_action_id(
+            "swap_joker_right",
+            entity_token_index(_fast_env.ENTITY_ACTION_SWAP_JOKER_RIGHT, 3, SHARED_COUNTS),
+        ),
+        token_counts=SHARED_COUNTS,
+    ) == SwapJokersRight(idx=3)
+    assert action_id_to_jackdaw_action(
+        entity_action_id(
+            "swap_hand_right",
+            entity_token_index(_fast_env.ENTITY_ACTION_SWAP_HAND_RIGHT, 7, SHARED_COUNTS),
+        ),
+        token_counts=SHARED_COUNTS,
+    ) == SwapHandRight(idx=7)
 
     # TargetSelect sub-phase actions and out-of-range IDs raise ValueError.
     for bad_id in (-1, ACT_TARGET_CARD_START, ACT_CONFIRM_TARGET, ACT_CANCEL_TARGET, ACTION_DIM):
@@ -169,32 +216,56 @@ def test_filter_balatrobot_mask_blocks_sim_only_and_preserves_supported() -> Non
         PlayHand(card_indices=()),
         Discard(card_indices=()),
     ]
-    filtered = filter_balatrobot_mask(raw, legal)
+    filtered = filter_balatrobot_mask(raw, legal, token_counts=SHARED_COUNTS)
 
     assert not bool(filtered[ACT_REROLL_BOSS])
     assert not bool(filtered[ACT_BUY_AND_USE_START:ACT_REDEEM_VOUCHER_START].any())
     assert bool(filtered[ACT_SELECT_BLIND])
     assert bool(filtered[ACT_SKIP_BLIND])
-    assert bool(filtered[entity_action_id("buy_shop", TOK_SHOP_CARD_START)])
-    assert not bool(filtered[entity_action_id("buy_shop", TOK_SHOP_CARD_START + 1)])
-    assert bool(filtered[entity_action_id("redeem_voucher", TOK_VOUCHER_START)])
-    assert bool(filtered[entity_action_id("open_booster", TOK_BOOSTER_START + 1)])
-    assert bool(filtered[entity_action_id("pick_pack", TOK_PACK_START + 2)])
-    assert bool(filtered[entity_action_id("sell_joker", TOK_JOKER_START)])
-    assert bool(filtered[entity_action_id("sell_consumable", TOK_CONSUMABLE_START + 1)])
-    assert bool(filtered[entity_action_id("use_consumable", TOK_CONSUMABLE_START)])
+    def aid(action: int, local: int) -> int:
+        return entity_action_id(action, entity_token_index(action, local, SHARED_COUNTS))
+
+    assert bool(filtered[aid(_fast_env.ENTITY_ACTION_BUY_SHOP, 0)])
+    assert not bool(filtered[aid(_fast_env.ENTITY_ACTION_BUY_SHOP, 1)])
+    assert bool(filtered[aid(_fast_env.ENTITY_ACTION_REDEEM_VOUCHER, 0)])
+    assert bool(filtered[aid(_fast_env.ENTITY_ACTION_OPEN_BOOSTER, 1)])
+    assert bool(filtered[aid(_fast_env.ENTITY_ACTION_PICK_PACK, 2)])
+    assert bool(filtered[aid(_fast_env.ENTITY_ACTION_SELL_JOKER, 0)])
+    assert bool(filtered[aid(_fast_env.ENTITY_ACTION_SELL_CONSUMABLE, 1)])
+    assert bool(filtered[aid(_fast_env.ENTITY_ACTION_USE_CONSUMABLE, 0)])
     assert bool(filtered[ACT_SORT_HAND_RANK])
     assert not bool(filtered[ACT_SORT_HAND_SUIT])
-    assert bool(filtered[ACT_SWAP_JOKER_RIGHT_START + 0])
-    assert bool(filtered[ACT_SWAP_HAND_RIGHT_START + 2])
+    assert bool(filtered[aid(_fast_env.ENTITY_ACTION_SWAP_JOKER_RIGHT, 0)])
+    assert bool(filtered[aid(_fast_env.ENTITY_ACTION_SWAP_HAND_RIGHT, 2)])
     assert bool(filtered[ACT_PLAY_START:ACT_DISCARD_START].all())
     assert bool(filtered[ACT_DISCARD_START:ACT_META_START].all())
 
     # If PlayHand/Discard markers are absent, all 1274 subset actions are masked off.
-    no_hand = filter_balatrobot_mask(raw, [CashOut()])
+    no_hand = filter_balatrobot_mask(raw, [CashOut()], token_counts=SHARED_COUNTS)
     assert not bool(no_hand[:ACT_META_START].any())
     assert bool(no_hand[ACT_CASH_OUT])
     assert int(no_hand.sum()) == 1
+
+
+def test_filter_balatrobot_mask_uses_runtime_counts_not_legacy_zone_caps() -> None:
+    counts = (0, 0, 0, 9, 36, 7, 9)
+    raw = np.ones(ACTION_DIM, dtype=np.bool_)
+    legal = [
+        BuyCard(shop_index=8),
+        RedeemVoucher(card_index=35),
+        OpenBooster(card_index=6),
+        PickPackCard(card_index=8, target_indices=()),
+    ]
+    filtered = filter_balatrobot_mask(raw, legal, token_counts=counts)
+
+    for entity_action, local_index in [
+        (_fast_env.ENTITY_ACTION_BUY_SHOP, 8),
+        (_fast_env.ENTITY_ACTION_REDEEM_VOUCHER, 35),
+        (_fast_env.ENTITY_ACTION_OPEN_BOOSTER, 6),
+        (_fast_env.ENTITY_ACTION_PICK_PACK, 8),
+    ]:
+        token = entity_token_index(entity_action, local_index, counts)
+        assert filtered[entity_action_id(entity_action, token)]
 
 
 def test_filter_balatrobot_mask_target_select_veto_fallback() -> None:
@@ -207,6 +278,7 @@ def test_filter_balatrobot_mask_target_select_veto_fallback() -> None:
     filtered = filter_balatrobot_mask(
         raw,
         [],
+        token_counts=SHARED_COUNTS,
         pending_target=pending,
         selected_targets=(0, 1),
         veto_reason_fn=lambda act: "simulated veto" if isinstance(act, UseConsumable) else None,
@@ -225,13 +297,18 @@ def test_multistep_target_select_emits_single_use_consumable_rpc() -> None:
     adapter.request("add", {"key": "c_empress"})
     assert len(adapter.game.consumables) == 1
     assert adapter.game.consumables[0].key == "c_empress"
+    game_counts = token_counts_from_game(adapter.game)
+    use_aid = entity_action_id(
+        "use_consumable",
+        entity_token_index(_fast_env.ENTITY_ACTION_USE_CONSUMABLE, 0, game_counts),
+    )
 
     # Scripted policy: first try Cancel (0 live RPCs), then Empress -> pick 0 & 2 -> Confirm.
     script = [
-        entity_action_id("use_consumable", TOK_CONSUMABLE_START),
+        use_aid,
         ACT_TARGET_CARD_START + 1,  # picks card 1 (shadow only)
         ACT_CANCEL_TARGET,  # cancels TargetSelect (shadow only)
-        entity_action_id("use_consumable", TOK_CONSUMABLE_START),
+        use_aid,
         ACT_TARGET_CARD_START + 0,  # picks card 0 (shadow only)
         ACT_TARGET_CARD_START + 2,  # picks card 2 (shadow only)
         ACT_CONFIRM_TARGET,  # sends single UseConsumable(0, (0, 2))!
@@ -258,6 +335,7 @@ def test_multistep_target_select_emits_single_use_consumable_rpc() -> None:
         mask = filter_balatrobot_mask(
             obs["action_mask"],
             legal,
+            token_counts=token_counts_from_game(adapter.game),
             pending_target=pending,
             selected_targets=selected,
             veto_reason_fn=adapter.veto_reason,
@@ -489,7 +567,6 @@ def test_helpers_deck_stake_labels_and_cli_parser() -> None:
     assert play_lbl.startswith("Play [")
     assert format_action_label(ACT_SORT_HAND_RANK, game) == "SortHand(rank)"
     assert format_action_label(ACT_SWAP_HAND_RIGHT_START + 0, game) == "SwapHand(0<->1)"
-    assert format_action_label(ACT_SWAP_JOKER_RIGHT_START + 0, game) == "SwapJoker(0<->1)"
     assert "Confirm UseConsumable[0]" in format_action_label(
         ACT_CONFIRM_TARGET,
         game,

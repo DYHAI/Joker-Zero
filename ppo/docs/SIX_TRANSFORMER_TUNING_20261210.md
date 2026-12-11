@@ -1,7 +1,7 @@
 # Six_Tranformer_Rep tuning audit
 
-> Historical v9 tuning record. Current v10 capacity, action-pointer, bucket, and microbatch
-> measurements are documented in `SIX_TRANSFORMER_V10_CAPACITY.md`.
+> Historical tuning record through v10. Current v11 dimensions, memory, and correctness checks
+> are summarized at the end of this file and in `SIX_TRANSFORMER_V11_SHARED_POOL.md`.
 
 This report records the 2026-12-10 production-shape tuning pass. These are short-horizon
 sensitivity experiments, not final model-quality claims.
@@ -173,3 +173,25 @@ The final pre-v6 audit corrected issues that could silently distort learning:
 - Training configuration validation now rejects invalid deck/stake sets, non-exact step budgets,
   invalid optimizer schedules, and malformed ablation limits.
 - Saved-state late-Ante replay and Boss Practice are disabled for every production stage.
+
+## Final v11 verification
+
+The v11 model keeps the selected PPO schedule but changes the observation contract to a shared
+255-entity pool, 88 card features, 2,284 global values, and 4,090 actions. Parameter count is
+7,921,368.
+
+Compiled production-shape benchmarks on the RTX 5060 Ti:
+
+| Active sequence | Microbatch | Peak reserved | Steady PPO throughput |
+| ---: | ---: | ---: | ---: |
+| 12 | 896 | 3.78 GiB | 8,510 states/s |
+| 116 | 512 | 8.66 GiB | 937 states/s |
+| 256 | 80 | 3.12 GiB | 232 states/s |
+
+All production minibatches keep the measured per-bucket microbatch table. The final tests also
+cover a mixed-bucket PPO minibatch, maximum-token execution, real train/save/strict-load/evaluate,
+and a stage transition that resets LR warmup to zero.
+
+The final curriculum warms every stage from zero LR. Update 1 uses 0%, then the next ten updates
+rise through 10% to 100% of that stage's target LR. This is 400K decisions per stage at 40K
+decisions/update.

@@ -29,7 +29,7 @@ from prnt.env import (
     ACTION_DIM,
     FastBalatroVecEnv,
     StepBatch,
-    decode_entity_action,
+    entity_action_local_index,
     load_subset_table,
 )
 from prnt.model import BalatroEntityNet, ModelConfig
@@ -45,6 +45,7 @@ MAX_SHOP_CARD_TOKENS = _fast_env.MAX_SHOP_CARD_TOKENS
 MAX_VOUCHER_TOKENS = _fast_env.MAX_VOUCHER_TOKENS
 MAX_BOOSTER_TOKENS = _fast_env.MAX_BOOSTER_TOKENS
 MAX_PACK_TOKENS = _fast_env.MAX_PACK_TOKENS
+KIND_HAND = _fast_env.KIND_HAND
 TOK_HAND_START = _fast_env.TOK_HAND_START
 TOK_JOKER_START = _fast_env.TOK_JOKER_START
 TOK_CONSUMABLE_START = _fast_env.TOK_CONSUMABLE_START
@@ -86,6 +87,9 @@ ENTITY_ACTION_PICK_PACK = _fast_env.ENTITY_ACTION_PICK_PACK
 ENTITY_ACTION_SELL_JOKER = _fast_env.ENTITY_ACTION_SELL_JOKER
 ENTITY_ACTION_SELL_CONSUMABLE = _fast_env.ENTITY_ACTION_SELL_CONSUMABLE
 ENTITY_ACTION_USE_CONSUMABLE = _fast_env.ENTITY_ACTION_USE_CONSUMABLE
+ENTITY_ACTION_TARGET_HAND = _fast_env.ENTITY_ACTION_TARGET_HAND
+ENTITY_ACTION_SWAP_JOKER_RIGHT = _fast_env.ENTITY_ACTION_SWAP_JOKER_RIGHT
+ENTITY_ACTION_SWAP_HAND_RIGHT = _fast_env.ENTITY_ACTION_SWAP_HAND_RIGHT
 
 # Canonical Balatro hand strength order matching jackdaw_core::hand_eval::HandType::ALL
 HAND_TYPE_NAMES: tuple[str, ...] = (
@@ -621,11 +625,21 @@ def describe_action(
         return base
 
     # 4. Shared entity pointer actions.
-    decoded = decode_entity_action(action_id)
+    decoded = entity_action_local_index(
+        action_id,
+        (
+            len(hand),
+            len(jokers),
+            len(consumables),
+            len(shop_jokers),
+            len(shop_vouchers),
+            len(shop_booster),
+            len(pack_cards),
+        ),
+    )
     if decoded is not None:
-        entity_action, token_index = decoded
+        entity_action, idx = decoded
         if entity_action == ENTITY_ACTION_BUY_SHOP:
-            idx = token_index - TOK_SHOP_CARD_START
             if 0 <= idx < len(shop_jokers):
                 c = _format_entity_card(shop_jokers[idx], idx)
                 base.update(kind="shop", label=f"Buy {c['name']} (${c['cost']})")
@@ -633,7 +647,6 @@ def describe_action(
                 base.update(kind="shop", label=f"Buy Shop Card #{idx + 1}")
             return base
         if entity_action == ENTITY_ACTION_BUY_AND_USE:
-            idx = token_index - TOK_SHOP_CARD_START
             if 0 <= idx < len(shop_jokers):
                 c = _format_entity_card(shop_jokers[idx], idx)
                 base.update(kind="shop", label=f"Buy & Use {c['name']} (${c['cost']})")
@@ -641,7 +654,6 @@ def describe_action(
                 base.update(kind="shop", label=f"Buy & Use Card #{idx + 1}")
             return base
         if entity_action == ENTITY_ACTION_REDEEM_VOUCHER:
-            idx = token_index - TOK_VOUCHER_START
             if 0 <= idx < len(shop_vouchers):
                 c = _format_entity_card(shop_vouchers[idx], idx)
                 base.update(kind="shop", label=f"Redeem {c['name']} (${c['cost']})")
@@ -649,7 +661,6 @@ def describe_action(
                 base.update(kind="shop", label=f"Redeem Voucher #{idx + 1}")
             return base
         if entity_action == ENTITY_ACTION_OPEN_BOOSTER:
-            idx = token_index - TOK_BOOSTER_START
             if 0 <= idx < len(shop_booster):
                 c = _format_entity_card(shop_booster[idx], idx)
                 base.update(kind="shop", label=f"Open {c['name']} (${c['cost']})")
@@ -657,7 +668,6 @@ def describe_action(
                 base.update(kind="shop", label=f"Open Booster #{idx + 1}")
             return base
         if entity_action == ENTITY_ACTION_PICK_PACK:
-            idx = token_index - TOK_PACK_START
             if 0 <= idx < len(pack_cards):
                 c = _format_entity_card(pack_cards[idx], idx)
                 base.update(kind="pack", label=f"Pick {c['name']}")
@@ -665,7 +675,6 @@ def describe_action(
                 base.update(kind="pack", label=f"Pick Pack Card #{idx + 1}")
             return base
         if entity_action == ENTITY_ACTION_SELL_JOKER:
-            idx = token_index - TOK_JOKER_START
             if 0 <= idx < len(jokers):
                 c = _format_entity_card(jokers[idx], idx)
                 base.update(
@@ -677,7 +686,6 @@ def describe_action(
                 base.update(kind="sell", label=f"Sell Joker #{idx + 1}")
             return base
         if entity_action == ENTITY_ACTION_SELL_CONSUMABLE:
-            idx = token_index - TOK_CONSUMABLE_START
             if 0 <= idx < len(consumables):
                 c = _format_entity_card(consumables[idx], idx)
                 base.update(kind="sell", label=f"Sell {c['name']} (+${c['sell_cost']})")
@@ -685,43 +693,38 @@ def describe_action(
                 base.update(kind="sell", label=f"Sell Consumable #{idx + 1}")
             return base
         if entity_action == ENTITY_ACTION_USE_CONSUMABLE:
-            idx = token_index - TOK_CONSUMABLE_START
             if 0 <= idx < len(consumables):
                 c = _format_entity_card(consumables[idx], idx)
                 base.update(kind="consumable", label=f"Use {c['name']}")
             else:
                 base.update(kind="consumable", label=f"Use Consumable #{idx + 1}")
             return base
-
-    # 5. Ordering swaps (1337..1370)
-    if ACT_SWAP_JOKER_RIGHT_START <= action_id < ACT_SWAP_HAND_RIGHT_START:
-        idx = action_id - ACT_SWAP_JOKER_RIGHT_START
-        if idx + 1 < len(jokers):
-            a = _format_entity_card(jokers[idx], idx)["name"]
-            b = _format_entity_card(jokers[idx + 1], idx + 1)["name"]
-            label = f"Swap Joker {idx + 1} ↔ {idx + 2} ({a} ↔ {b})"
-        else:
-            label = f"Swap Joker {idx + 1} ↔ {idx + 2}"
-        base.update(kind="order", label=label, joker_indices=[idx, idx + 1])
-        return base
-
-    if ACT_SWAP_HAND_RIGHT_START <= action_id < ACT_TARGET_CARD_START:
-        idx = action_id - ACT_SWAP_HAND_RIGHT_START
-        if idx + 1 < len(hand):
-            a = _short_playing_card(hand[idx])
-            b = _short_playing_card(hand[idx + 1])
-            label = f"Swap Hand {idx + 1} ↔ {idx + 2} ({a} ↔ {b})"
-        else:
-            label = f"Swap Hand {idx + 1} ↔ {idx + 2}"
-        base.update(kind="order", label=label, hand_indices=[idx, idx + 1])
-        return base
-
-    # 6. Card targeting (target slots + Confirm + Cancel)
-    if ACT_TARGET_CARD_START <= action_id < ACT_CONFIRM_TARGET:
-        idx = action_id - ACT_TARGET_CARD_START
-        card_lbl = _short_playing_card(hand[idx]) if idx < len(hand) else f"#{idx + 1}"
-        base.update(kind="target", label=f"Target {card_lbl} (slot {idx + 1})", hand_indices=[idx])
-        return base
+        if entity_action == ENTITY_ACTION_TARGET_HAND:
+            card_lbl = _short_playing_card(hand[idx]) if idx < len(hand) else f"#{idx + 1}"
+            base.update(
+                kind="target",
+                label=f"Target {card_lbl} (slot {idx + 1})",
+                hand_indices=[idx],
+            )
+            return base
+        if entity_action == ENTITY_ACTION_SWAP_JOKER_RIGHT:
+            if idx + 1 < len(jokers):
+                a = _format_entity_card(jokers[idx], idx)["name"]
+                b = _format_entity_card(jokers[idx + 1], idx + 1)["name"]
+                label = f"Swap Joker {idx + 1} ↔ {idx + 2} ({a} ↔ {b})"
+            else:
+                label = f"Swap Joker {idx + 1} ↔ {idx + 2}"
+            base.update(kind="order", label=label, joker_indices=[idx, idx + 1])
+            return base
+        if entity_action == ENTITY_ACTION_SWAP_HAND_RIGHT:
+            if idx + 1 < len(hand):
+                a = _short_playing_card(hand[idx])
+                b = _short_playing_card(hand[idx + 1])
+                label = f"Swap Hand {idx + 1} ↔ {idx + 2} ({a} ↔ {b})"
+            else:
+                label = f"Swap Hand {idx + 1} ↔ {idx + 2}"
+            base.update(kind="order", label=label, hand_indices=[idx, idx + 1])
+            return base
 
     if action_id == ACT_CONFIRM_TARGET:
         base.update(kind="target", label="Confirm Target Selection")
@@ -767,8 +770,12 @@ def format_state(
     selected_targets: list[int] = []
     target_select: dict[str, Any] | None = None
     if target_active:
-        for i in range(MAX_HAND_TOKENS):
-            if batch.tok_valid[0, i] and batch.tok_feats[0, i, 4] > 0.5:
+        for i in range(_fast_env.MAX_TOKENS):
+            if (
+                batch.tok_valid[0, i]
+                and batch.tok_kind[0, i] == KIND_HAND
+                and batch.tok_feats[0, i, 4] > 0.5
+            ):
                 selected_targets.append(i)
         target_select = {
             "active": True,

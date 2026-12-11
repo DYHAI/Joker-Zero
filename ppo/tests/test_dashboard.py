@@ -13,15 +13,10 @@ from unittest import mock
 import pytest
 import torch
 
-from prnt import dashboard, replay
+from prnt import dashboard, env, replay
 from prnt.env import (
-    TOK_BOOSTER_START,
-    TOK_CONSUMABLE_START,
-    TOK_JOKER_START,
-    TOK_PACK_START,
-    TOK_SHOP_CARD_START,
-    TOK_VOUCHER_START,
     entity_action_id,
+    entity_token_index,
 )
 from prnt.model import BalatroEntityNet, ModelConfig
 
@@ -594,6 +589,17 @@ def test_describe_action_labels() -> None:
     # Subset 0 is single card [0] (K♠); give it High Card (idx 11) and preview score ~1420
     previews[0, 0] = float(np.log1p(1420.0) / 15.0)
     previews[0, 10] = float((11 + 1) / 12.0)
+    token_counts = (3, 2, 1, 1, 1, 1, 1)
+
+    def entity_aid(name: str, local_index: int) -> int:
+        return entity_action_id(
+            name,
+            entity_token_index(
+                getattr(env, f"ENTITY_ACTION_{name.upper()}"),
+                local_index,
+                token_counts,
+            ),
+        )
 
     play_d = replay.describe_action(replay.ACT_PLAY_START + 0, snap, previews)
     assert play_d["kind"] == "play"
@@ -619,57 +625,57 @@ def test_describe_action_labels() -> None:
     assert (
         "Buy Blueprint ($10)"
         == replay.describe_action(
-            entity_action_id("buy_shop", TOK_SHOP_CARD_START), snap
+            entity_aid("buy_shop", 0), snap
         )["label"]
     )
     assert (
         "Buy & Use Blueprint ($10)"
         == replay.describe_action(
-            entity_action_id("buy_and_use", TOK_SHOP_CARD_START), snap
+            entity_aid("buy_and_use", 0), snap
         )["label"]
     )
     assert (
         "Redeem"
         in replay.describe_action(
-            entity_action_id("redeem_voucher", TOK_VOUCHER_START), snap
+            entity_aid("redeem_voucher", 0), snap
         )["label"]
     )
     assert (
         "Open"
         in replay.describe_action(
-            entity_action_id("open_booster", TOK_BOOSTER_START), snap
+            entity_aid("open_booster", 0), snap
         )["label"]
     )
     assert (
         "Pick Hiker"
         == replay.describe_action(
-            entity_action_id("pick_pack", TOK_PACK_START), snap
+            entity_aid("pick_pack", 0), snap
         )["label"]
     )
     assert (
         "Sell Blueprint (+$5)"
         == replay.describe_action(
-            entity_action_id("sell_joker", TOK_JOKER_START), snap
+            entity_aid("sell_joker", 0), snap
         )["label"]
     )
     assert (
         "Sell Mercury (+$1)"
         == replay.describe_action(
-            entity_action_id("sell_consumable", TOK_CONSUMABLE_START), snap
+            entity_aid("sell_consumable", 0), snap
         )["label"]
     )
     assert (
         "Use Mercury"
         == replay.describe_action(
-            entity_action_id("use_consumable", TOK_CONSUMABLE_START), snap
+            entity_aid("use_consumable", 0), snap
         )["label"]
     )
 
-    swap_j = replay.describe_action(replay.ACT_SWAP_JOKER_RIGHT_START, snap)
+    swap_j = replay.describe_action(entity_aid("swap_joker_right", 0), snap)
     assert "Swap Joker 1 ↔ 2" in swap_j["label"]
     assert swap_j["joker_indices"] == [0, 1]
 
-    swap_h = replay.describe_action(replay.ACT_SWAP_HAND_RIGHT_START, snap)
+    swap_h = replay.describe_action(entity_aid("swap_hand_right", 0), snap)
     assert "Swap Hand 1 ↔ 2" in swap_h["label"]
     assert swap_h["hand_indices"] == [0, 1]
 

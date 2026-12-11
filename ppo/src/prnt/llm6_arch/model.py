@@ -22,14 +22,13 @@ import torch.nn as nn
 import torch.nn.functional as F
 
 from prnt.env import (
-    MAX_TOKENS,
-    TOK_BOOSTER_START,
-    TOK_CONSUMABLE_START,
-    TOK_HAND_START,
-    TOK_JOKER_START,
-    TOK_PACK_START,
-    TOK_SHOP_CARD_START,
-    TOK_VOUCHER_START,
+    KIND_BOOSTER,
+    KIND_CONSUMABLE,
+    KIND_HAND,
+    KIND_JOKER,
+    KIND_PACK_CARD,
+    KIND_SHOP_CARD,
+    KIND_VOUCHER,
 )
 from prnt.model import BalatroEntityNet, ModelConfig
 
@@ -146,23 +145,21 @@ class LLMStableLoopNet(BalatroEntityNet):
             torch.zeros(self.cfg.n_heads, NUM_ENTITY_TYPES, NUM_ENTITY_TYPES)
         )
         self.register_buffer(
-            "entity_type_ids",
-            self._make_entity_type_ids(),
+            "kind_entity_type_ids",
+            self._make_kind_entity_type_ids(),
             persistent=False,
         )
 
     @staticmethod
-    def _make_entity_type_ids() -> torch.Tensor:
-        """Map the global token and the eight public observation zones to entity types."""
-        types = torch.full((MAX_TOKENS + 1,), FALLBACK_TYPE, dtype=torch.long)
-        types[0] = GLOBAL_TYPE
-        types[1 + TOK_HAND_START : 1 + TOK_JOKER_START] = HAND_TYPE
-        types[1 + TOK_JOKER_START : 1 + TOK_CONSUMABLE_START] = JOKER_TYPE
-        types[1 + TOK_CONSUMABLE_START : 1 + TOK_SHOP_CARD_START] = CONSUMABLE_TYPE
-        types[1 + TOK_SHOP_CARD_START : 1 + TOK_VOUCHER_START] = SHOP_TYPE
-        types[1 + TOK_VOUCHER_START : 1 + TOK_BOOSTER_START] = VOUCHER_TYPE
-        types[1 + TOK_BOOSTER_START : 1 + TOK_PACK_START] = BOOSTER_TYPE
-        types[1 + TOK_PACK_START : 1 + MAX_TOKENS] = PACK_TYPE
+    def _make_kind_entity_type_ids() -> torch.Tensor:
+        types = torch.full((8,), FALLBACK_TYPE, dtype=torch.long)
+        types[KIND_HAND] = HAND_TYPE
+        types[KIND_JOKER] = JOKER_TYPE
+        types[KIND_CONSUMABLE] = CONSUMABLE_TYPE
+        types[KIND_SHOP_CARD] = SHOP_TYPE
+        types[KIND_VOUCHER] = VOUCHER_TYPE
+        types[KIND_BOOSTER] = BOOSTER_TYPE
+        types[KIND_PACK_CARD] = PACK_TYPE
         return types
 
     @property
@@ -191,10 +188,15 @@ class LLMStableLoopNet(BalatroEntityNet):
             },
         }
 
-    def _build_relation_bias(self, dtype: torch.dtype) -> torch.Tensor:
-        type_ids = self.entity_type_ids.to(self.relation_bias.device)
-        typed = self.relation_bias[:, type_ids[:, None], type_ids[None, :]]
-        return typed.unsqueeze(0).to(dtype)
+    def _build_relation_bias(self, dtype: torch.dtype, type_ids: torch.Tensor) -> torch.Tensor:
+        if type_ids.ndim == 1:
+            typed = self.relation_bias[:, type_ids[:, None], type_ids[None, :]]
+            return typed.unsqueeze(0).to(dtype)
+        batch, seq = type_ids.shape
+        left = type_ids[:, :, None].expand(batch, seq, seq)
+        right = type_ids[:, None, :].expand(batch, seq, seq)
+        typed = self.relation_bias[:, left, right].permute(1, 0, 2, 3)
+        return typed.to(dtype)
 
     def _embed_with_relation_bias(
         self,
@@ -213,7 +215,19 @@ class LLMStableLoopNet(BalatroEntityNet):
             tok_slot,
             tok_feats,
         )
-        attention_bias = attention_bias + self._build_relation_bias(x.dtype)
+        type_ids = torch.cat(
+            [
+                torch.full(
+                    (global_feats.shape[0], 1),
+                    GLOBAL_TYPE,
+                    dtype=torch.long,
+                    device=global_feats.device,
+                ),
+                self.kind_entity_type_ids[tok_kind.long()],
+            ],
+            dim=1,
+        )
+        attention_bias = attention_bias + self._build_relation_bias(x.dtype, type_ids)
         return x, attention_bias
 
     def _run_looped_trunk(
@@ -286,4 +300,4 @@ class LLMStableLoopNet(BalatroEntityNet):
             tok_feats,
         )
         cls, ent = self._finish_trunk(x)
-        return self._apply_heads(cls, ent, tok_valid, play_previews, action_mask)
+        return self._apply_heads(cls, ent, tok_valid, tok_kind, play_previews, action_mask)

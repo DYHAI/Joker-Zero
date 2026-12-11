@@ -52,7 +52,7 @@ TOKEN_LENGTH_BUCKETS: tuple[int, ...] = (
     160,
     192,
     224,
-    256,
+    MAX_TOKENS + 1,
 )
 MAX_HAND_TOKENS: int = _fast.MAX_HAND_TOKENS
 MAX_JOKER_TOKENS: int = _fast.MAX_JOKER_TOKENS
@@ -61,6 +61,14 @@ MAX_SHOP_CARD_TOKENS: int = _fast.MAX_SHOP_CARD_TOKENS
 MAX_VOUCHER_TOKENS: int = _fast.MAX_VOUCHER_TOKENS
 MAX_BOOSTER_TOKENS: int = _fast.MAX_BOOSTER_TOKENS
 MAX_PACK_TOKENS: int = _fast.MAX_PACK_TOKENS
+KIND_PAD: int = _fast.KIND_PAD
+KIND_HAND: int = _fast.KIND_HAND
+KIND_JOKER: int = _fast.KIND_JOKER
+KIND_CONSUMABLE: int = _fast.KIND_CONSUMABLE
+KIND_SHOP_CARD: int = _fast.KIND_SHOP_CARD
+KIND_VOUCHER: int = _fast.KIND_VOUCHER
+KIND_BOOSTER: int = _fast.KIND_BOOSTER
+KIND_PACK_CARD: int = _fast.KIND_PACK_CARD
 TOK_HAND_START: int = _fast.TOK_HAND_START
 TOK_JOKER_START: int = _fast.TOK_JOKER_START
 TOK_CONSUMABLE_START: int = _fast.TOK_CONSUMABLE_START
@@ -69,7 +77,7 @@ TOK_VOUCHER_START: int = _fast.TOK_VOUCHER_START
 TOK_BOOSTER_START: int = _fast.TOK_BOOSTER_START
 TOK_PACK_START: int = _fast.TOK_PACK_START
 ACT_ENTITY_ACTION_START: int = _fast.ACT_BUY_SHOP_START
-ACT_ENTITY_ACTION_END: int = _fast.ACT_USE_CONSUMABLE_START + MAX_TOKENS
+ACT_ENTITY_ACTION_END: int = _fast.ACT_CONFIRM_TARGET
 NUM_ENTITY_ACTION_TYPES: int = _fast.NUM_ENTITY_ACTION_TYPES
 ENTITY_ACTION_BUY_SHOP: int = _fast.ENTITY_ACTION_BUY_SHOP
 ENTITY_ACTION_BUY_AND_USE: int = _fast.ENTITY_ACTION_BUY_AND_USE
@@ -79,9 +87,16 @@ ENTITY_ACTION_PICK_PACK: int = _fast.ENTITY_ACTION_PICK_PACK
 ENTITY_ACTION_SELL_JOKER: int = _fast.ENTITY_ACTION_SELL_JOKER
 ENTITY_ACTION_SELL_CONSUMABLE: int = _fast.ENTITY_ACTION_SELL_CONSUMABLE
 ENTITY_ACTION_USE_CONSUMABLE: int = _fast.ENTITY_ACTION_USE_CONSUMABLE
+ENTITY_ACTION_TARGET_HAND: int = _fast.ENTITY_ACTION_TARGET_HAND
+ENTITY_ACTION_SWAP_JOKER_RIGHT: int = _fast.ENTITY_ACTION_SWAP_JOKER_RIGHT
+ENTITY_ACTION_SWAP_HAND_RIGHT: int = _fast.ENTITY_ACTION_SWAP_HAND_RIGHT
 D_GLOBAL: int = _fast.D_GLOBAL
 GLOBAL_CORE_FEATURES: int = _fast.GLOBAL_CORE_FEATURES
 BLIND_SELECT_FEATURE_START: int = _fast.BLIND_SELECT_FEATURE_START
+PLAYER_VIEW_AUDIT_FEATURE_START: int = _fast.PLAYER_VIEW_AUDIT_FEATURE_START
+HAND_VISIBILITY_FEATURE_START: int = _fast.HAND_VISIBILITY_FEATURE_START
+CONSUMABLE_USAGE_FEATURE_START: int = _fast.CONSUMABLE_USAGE_FEATURE_START
+LAST_PLAY_SUMMARY_FEATURE_START: int = _fast.LAST_PLAY_SUMMARY_FEATURE_START
 NUM_DECK_TOKENS: int = _fast.NUM_DECK_TOKENS
 D_DECK_FEATURE: int = _fast.D_DECK_FEATURE
 DECK_FEATURE_START: int = _fast.DECK_FEATURE_START
@@ -96,6 +111,7 @@ CONTENT_ROWS: int = _fast.CONTENT_ROWS
 NUM_CENTERS: int = _fast.NUM_CENTERS
 NUM_BLINDS: int = _fast.NUM_BLINDS
 NUM_TAGS: int = _fast.NUM_TAGS
+NUM_CHALLENGES: int = _fast.NUM_CHALLENGES
 CARD_FEATURE_PERISHABLE: int = _fast.CARD_FEATURE_PERISHABLE
 CARD_FEATURE_PERISHABLE_TALLY: int = _fast.CARD_FEATURE_PERISHABLE_TALLY
 CARD_FEATURE_TO_DO_HAND: int = _fast.CARD_FEATURE_TO_DO_HAND
@@ -112,6 +128,9 @@ ENTITY_ACTION_NAMES: tuple[str, ...] = (
     "sell_joker",
     "sell_consumable",
     "use_consumable",
+    "target_hand",
+    "swap_joker_right",
+    "swap_hand_right",
 )
 
 
@@ -132,6 +151,94 @@ def decode_entity_action(action_id: int) -> tuple[int, int] | None:
         return None
     offset = action_id - ACT_ENTITY_ACTION_START
     return divmod(offset, MAX_TOKENS)
+
+
+def entity_action_local_index(
+    action_id: int,
+    token_counts: tuple[int, int, int, int, int, int, int],
+) -> tuple[int, int] | None:
+    """Return `(entity action, local area index)` from shared-pool counts."""
+    decoded = decode_entity_action(action_id)
+    if decoded is None:
+        return None
+    entity_action, token_index = decoded
+    counts_by_action = {
+        ENTITY_ACTION_BUY_SHOP: 3,
+        ENTITY_ACTION_BUY_AND_USE: 3,
+        ENTITY_ACTION_REDEEM_VOUCHER: 4,
+        ENTITY_ACTION_OPEN_BOOSTER: 5,
+        ENTITY_ACTION_PICK_PACK: 6,
+        ENTITY_ACTION_SELL_JOKER: 1,
+        ENTITY_ACTION_SELL_CONSUMABLE: 2,
+        ENTITY_ACTION_USE_CONSUMABLE: 2,
+        ENTITY_ACTION_TARGET_HAND: 0,
+        ENTITY_ACTION_SWAP_JOKER_RIGHT: 1,
+        ENTITY_ACTION_SWAP_HAND_RIGHT: 0,
+    }
+    offsets = (
+        0,
+        token_counts[0],
+        token_counts[0] + token_counts[1],
+        token_counts[0] + token_counts[1] + token_counts[2],
+        token_counts[0] + token_counts[1] + token_counts[2] + token_counts[3],
+        token_counts[0] + token_counts[1] + token_counts[2] + token_counts[3] + token_counts[4],
+        token_counts[0]
+        + token_counts[1]
+        + token_counts[2]
+        + token_counts[3]
+        + token_counts[4]
+        + token_counts[5],
+    )
+    segment = counts_by_action[entity_action]
+    start = offsets[segment]
+    stop = start + token_counts[segment]
+    if not start <= token_index < stop:
+        raise ValueError(
+            f"entity action {ENTITY_ACTION_NAMES[entity_action]} does not accept "
+            f"token index {token_index}; expected {start}..{stop - 1}"
+        )
+    return entity_action, token_index - start
+
+
+def entity_token_index(
+    entity_action: int,
+    local_index: int,
+    token_counts: tuple[int, int, int, int, int, int, int],
+) -> int:
+    """Encode a local area index into the shared packed-token pool."""
+    segment = {
+        ENTITY_ACTION_BUY_SHOP: 3,
+        ENTITY_ACTION_BUY_AND_USE: 3,
+        ENTITY_ACTION_REDEEM_VOUCHER: 4,
+        ENTITY_ACTION_OPEN_BOOSTER: 5,
+        ENTITY_ACTION_PICK_PACK: 6,
+        ENTITY_ACTION_SELL_JOKER: 1,
+        ENTITY_ACTION_SELL_CONSUMABLE: 2,
+        ENTITY_ACTION_USE_CONSUMABLE: 2,
+        ENTITY_ACTION_TARGET_HAND: 0,
+        ENTITY_ACTION_SWAP_JOKER_RIGHT: 1,
+        ENTITY_ACTION_SWAP_HAND_RIGHT: 0,
+    }[entity_action]
+    offsets = (
+        0,
+        token_counts[0],
+        token_counts[0] + token_counts[1],
+        token_counts[0] + token_counts[1] + token_counts[2],
+        token_counts[0] + token_counts[1] + token_counts[2] + token_counts[3],
+        token_counts[0] + token_counts[1] + token_counts[2] + token_counts[3] + token_counts[4],
+        token_counts[0]
+        + token_counts[1]
+        + token_counts[2]
+        + token_counts[3]
+        + token_counts[4]
+        + token_counts[5],
+    )
+    if not 0 <= local_index < token_counts[segment]:
+        raise ValueError(
+            f"local index {local_index} is outside {ENTITY_ACTION_NAMES[entity_action]} "
+            f"segment length {token_counts[segment]}"
+        )
+    return offsets[segment] + local_index
 
 
 def token_length_bucket(active_entities: int) -> int:
