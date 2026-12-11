@@ -9,9 +9,9 @@
 - Training source: `runs/Joker-Zero-Flash-v1-20261211`
 - Repository-run config SHA-256: `e9a61c8eeafcd08d9b37ad6486207b4c481ca38930c0d14ef0899d71a6914e5d`
 - Started: 2026-12-11 12:05 Asia/Shanghai
-- Current state: active Green stage
-- Completed stages: White final at 20M; Red final at 40M
-- Last recorded snapshot: 42,280,000 / 300,000,000 decisions (update 1,057)
-- Current Green-stage progress: 2.28M / 20M (11.4%)
-- Latest Green DEV-500: 21.46% win rate, mean Ante 5.74, mean rounds 16.49
+- Current state: active Purple stage
+- Completed stages: White 20M, Red 40M, Green 60M, Black 80M, Blue 100M
+- Last recorded snapshot: 100,600,000 / 300,000,000 decisions (update 2,515)
+- Current Purple-stage progress: 0.60M / 20M (3.0%)
+- Published stage weights: [`CHECKPOINTS.md`](CHECKPOINTS.md)
 - Recent throughput: about 3,300 decisions/sec
