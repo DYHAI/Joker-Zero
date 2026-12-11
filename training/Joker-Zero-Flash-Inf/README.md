@@ -1,5 +1,8 @@
 # Joker-Zero-Flash-Inf training
 
+> Historical profile: stopped safely at 10.88M decisions and superseded by
+> [`Joker-Zero-Flash-Inf-Blue`](../Joker-Zero-Flash-Inf-Blue/).
+
 Joker-Zero-Flash-Inf is a White-stake endless continuation of Joker-Zero-Flash. It uses the same
 three-block, single-pass network, complete observation contract, 255-slot shared entity pool,
 4,090-action pointer head, dynamic Token buckets, PPO, EMA, and validation code as Flash.

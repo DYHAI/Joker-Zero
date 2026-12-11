@@ -1,0 +1,54 @@
+"""Tests for the from-scratch Blue/White endless 300M profile."""
+
+from __future__ import annotations
+
+from pathlib import Path
+
+from prnt.Joker_Zero_Flash_Inf.blue_curriculum import (
+    BLUE_BACK,
+    LR_SCHEDULE,
+    STAGE_BUDGETS,
+    TOTAL_BUDGET,
+    curriculum_schedule,
+    stage_config,
+    validate_schedule,
+)
+
+
+def test_blue_scratch_schedule_is_white_endless_and_from_zero(tmp_path: Path) -> None:
+    validate_schedule()
+    assert TOTAL_BUDGET == 300_000_000
+    assert STAGE_BUDGETS == (
+        20_000_000,
+        40_000_000,
+        60_000_000,
+        80_000_000,
+        100_000_000,
+        120_000_000,
+        140_000_000,
+        300_000_000,
+    )
+    for index, budget in enumerate(STAGE_BUDGETS, start=1):
+        cfg = stage_config(index, tmp_path / f"stage-{index}", seed=42 + index)
+        assert cfg.total_steps == budget
+        assert cfg.back_keys == (BLUE_BACK,)
+        assert cfg.stakes == (1,)
+        assert cfg.endless and cfg.eval_endless
+        assert cfg.reward_mode == "endless"
+        assert cfg.init_checkpoint is None
+        assert cfg.resume is None
+        assert cfg.lr_warmup_updates == 20
+        assert cfg.save_every == cfg.eval_every == 250
+        assert (cfg.lr_muon, cfg.lr_adam) == LR_SCHEDULE[index - 1]
+
+
+def test_blue_scratch_machine_config_records_dense_reward(tmp_path: Path) -> None:
+    schedule = curriculum_schedule(tmp_path / "blue-300m")
+    assert schedule["from_scratch"] is True
+    assert schedule["stake"] == "white"
+    assert schedule["deck"] == BLUE_BACK
+    assert schedule["total_budget"] == 300_000_000
+    assert "score_progress" in schedule["reward"]
+    assert "0.25 * clear_reward" in schedule["reward"]["score_progress"]
+    assert [stage["total_steps"] for stage in schedule["stages"]][-1] == 300_000_000
+    assert all(stage["init_checkpoint"] is None for stage in schedule["stages"])

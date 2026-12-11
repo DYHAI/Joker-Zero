@@ -1,6 +1,7 @@
 # Joker-Zero-Flash-Inf status
 
-- State: active White-stake endless continuation.
+- State: stopped and superseded by `Joker-Zero-Flash-Inf-Blue`; final safe step
+  `10,880,000 / update 272`.
 - Source model: Joker-Zero-Flash, 5,182,104 parameters, three blocks, one forward pass, no loop.
 - Initialization checkpoint: `runs/Joker-Zero-Flash-v1-20261211/stages/07-orange/latest.pt`
 - Flash checkpoint step/update: `122,520,000 / 3,063`

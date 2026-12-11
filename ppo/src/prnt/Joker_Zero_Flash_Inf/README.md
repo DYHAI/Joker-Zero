@@ -28,13 +28,14 @@ For a blind cleared at Ante `a`:
 ```text
 r_clear = 0.08 * sqrt(a)
 r_boss_bonus = 0.5 * r_clear
+r_progress = 0.25 * r_clear * Δ(sqrt(clamp(chips/target, 0, 1)))
 ```
 
-Free ordering moves pay `-0.001`; terminal failure pays `-0.10`. The terminal penalty is constant
-so a deeper run always retains its larger accumulated progress return. The square-root curve makes
-Ante 12 worth more than Ante 8, Ante 20 more than Ante 12, and so on, while remaining inside the
-critic's 32-point range. Ante 8 has no separate landmark bonus; its Boss receives only the normal
-depth-scaled Boss multiplier.
+The score-progress term is potential-based: it pays only positive changes in normalized target
+progress and caps total shaping per blind at 25% of the clear reward. This adds a dense tactical
+signal without scaling rewards by enormous raw Ante targets. Free ordering moves pay `-0.001`;
+terminal failure pays `-0.10`. The square-root curve makes Ante 12 worth more than Ante 8 and keeps
+the total inside the critic's 32-point range. Ante 8 has no separate landmark bonus.
 
 ## Four-stage, 200M-decision continuation schedule
 
@@ -69,3 +70,9 @@ cd ppo
 ```
 
 Omit `--init-checkpoint` to train the variant from scratch.
+
+## Blue deck from scratch
+
+The independent 300M Blue/White endless profile is documented in
+[`BLUE_SCRATCH_300M.md`](BLUE_SCRATCH_300M.md). It starts from random initialization using the
+original from-scratch PRNT learning-rate schedule and the dense score-progress reward.

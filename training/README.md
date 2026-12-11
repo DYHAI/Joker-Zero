@@ -4,10 +4,11 @@ Joker-Zero-Flash has an independent run/config folder at
 [`Joker-Zero-Flash/`](Joker-Zero-Flash/) and is the current first-pass training branch. The
 original Joker-Zero configuration below remains unchanged and can be resumed independently.
 
-Joker-Zero-Flash-Inf is a separate White-stake endless continuation of the paused Flash
-checkpoint. It mixes all 15 decks, trains for 200M decisions from its own step zero, saves every
-10M decisions, and has an independent run/config folder at
-[`Joker-Zero-Flash-Inf/`](Joker-Zero-Flash-Inf/).
+Joker-Zero-Flash-Inf has two independent profiles. The earlier 15-deck continuation stopped at
+10.88M decisions. The current formal profile is
+[`Joker-Zero-Flash-Inf-Blue/`](Joker-Zero-Flash-Inf-Blue/): Blue deck only, White stake, endless,
+300M decisions from random initialization, original PRNT LR decay, and dense normalized
+score-progress shaping.
 
 The checked-in `curriculum_config.json` is the exact configuration generated for:
 

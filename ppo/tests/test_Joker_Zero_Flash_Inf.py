@@ -253,9 +253,11 @@ def test_endless_reward_pays_depth_scaled_small_blind_clear() -> None:
         env.reset(seeds=[seed])
         batch = env.step(np.array([ACT_SELECT_BLIND], dtype=np.int64))
         assert float(batch.rewards[0]) == 0.0
+        episode_reward = 0.0
         assert bool(batch.action_mask[0, ACT_SWAP_HAND_RIGHT_0])
         batch = env.step(np.array([ACT_SWAP_HAND_RIGHT_0], dtype=np.int64))
         assert float(batch.rewards[0]) == pytest.approx(-0.001)
+        episode_reward += float(batch.rewards[0])
 
         for _ in range(10):
             if bool(batch.terminated[0] or batch.truncated[0]):
@@ -264,8 +266,9 @@ def test_endless_reward_pays_depth_scaled_small_blind_clear() -> None:
             assert bool(play_mask.any())
             scores = np.where(play_mask, batch.play_previews[0, :, 0], -1e9)
             batch = env.step(np.array([int(np.argmax(scores))], dtype=np.int64))
+            episode_reward += float(batch.rewards[0])
             if bool(batch.action_mask[0, ACT_CASH_OUT]):
-                assert float(batch.rewards[0]) == pytest.approx(0.08)
+                assert episode_reward == pytest.approx(0.099)
                 assert float(batch.ep_rounds[0]) == 1.0
                 assert float(batch.ep_score[0]) > 0.0
                 assert not bool(batch.terminated[0])

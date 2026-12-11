@@ -86,27 +86,27 @@ training run directory and does not overwrite the original Joker-Zero model.
 
 ## Joker-Zero-Flash-Inf
 
-Joker-Zero-Flash-Inf continues the Flash representation and policy into a White-stake endless
-specialization. All 15 decks remain uniformly mixed, but every episode uses White stake and keeps
-playing after Ante 8 until Game Over or its decision limit.
+Joker-Zero-Flash-Inf is the White-stake endless specialization. The current formal run starts from
+random initialization, trains only the Blue deck, and continues after Ante 8 until Game Over or its
+decision limit. The earlier 15-deck continuation run is preserved as a separate historical run.
 
 ```text
 normal blind clear = 0.08 * sqrt(Ante)
 Boss blind clear   = 1.5 * normal clear reward
+score progress     = 0.25 * clear reward * delta(sqrt(chips/target))
 terminal failure   = -0.10
 free ordering move = -0.001
 ```
 
-The 200M-decision continuation starts from the paused Flash checkpoint and uses four learning-rate
-stages (`5e-4/2.5e-4`, `3e-4/1.5e-4`, `2e-4/1e-4`, `1.25e-4/6.25e-5` Muon/Adam). Each stage has
-20 linear warmup increments. A resumable checkpoint is written every 250 updates (`10M`
-decisions), and endless validation covers all 15 decks. The live dashboard also plots the
-running record for the highest public Blind score, alongside Ante, win rate, rounds, and Token
-buckets.
+The 300M-decision Blue run begins at `1e-3/5e-4` Muon/Adam and follows the original from-scratch
+PRNT decay schedule down to `1.25e-4/6.25e-5`. Every stage resets to zero LR and performs twenty
+linear warmup increments. Checkpoints and endless Blue-deck DEV-500 validation run every 10M
+decisions. The live dashboard plots Ante, win rate, rounds, average final score, highest score,
+and dynamic Token buckets.
 
 Code lives independently in
 [`ppo/src/prnt/Joker_Zero_Flash_Inf`](ppo/src/prnt/Joker_Zero_Flash_Inf), with run details in
-[`training/Joker-Zero-Flash-Inf`](training/Joker-Zero-Flash-Inf).
+[`training/Joker-Zero-Flash-Inf-Blue`](training/Joker-Zero-Flash-Inf-Blue).
 
 ## Model
 
@@ -342,26 +342,25 @@ Flash 使用独立目录 [`ppo/src/prnt/Joker_Zero_Flash`](ppo/src/prnt/Joker_Ze
 
 ## Joker-Zero-Flash-Inf
 
-Joker-Zero-Flash-Inf 在 Flash 的完整表征和策略基础上，继续训练 White stake 无尽模式。15 个牌组
-仍然全部均匀混训，但每个 episode 固定 White stake，并在 Ante 8 之后继续打到 Game Over 或决策
-上限。
+Joker-Zero-Flash-Inf 是 White stake 无尽模式。当前正式训练从随机初始化开始，只训练蓝色牌组，
+并在 Ante 8 之后继续打到 Game Over 或决策上限；此前的 15 牌组续训作为独立历史运行保留。
 
 ```text
 普通 Blind 通关 = 0.08 × sqrt(当前 Ante)
 Boss Blind 通关 = 普通奖励 × 1.5
+分数进度奖励    = 0.25 × 通关奖励 × Δ(sqrt(chips / target))
 失败终局        = -0.10
 空闲排序动作    = -0.001
 ```
 
-200M decisions 的续训从暂停的 Flash 权重开始，使用四个学习率阶段
-（Muon/Adam：`5e-4/2.5e-4`、`3e-4/1.5e-4`、`2e-4/1e-4`、`1.25e-4/6.25e-5`）。每个阶段都有
-20 段线性 warmup；每 250 个 update（10M decisions）保存一次可恢复 checkpoint，无尽验证覆盖全部
-15 个牌组。实时面板还会把训练轨迹中公开 Blind 分数的历史最高值作为一条独立曲线，与 Ante、
-胜率、Rounds 和 Token 桶一起按步数显示。
+Blue 从零训练共 300M decisions，Muon/Adam 初始为 `1e-3/5e-4`，按原 PRNT 从零课程逐步降到
+`1.25e-4/6.25e-5`。每个阶段从零学习率开始，执行 20 段线性 warmup；每 10M decisions 保存
+checkpoint，并执行 Blue 牌组的无尽 DEV-500 验证。实时面板显示 Ante、胜率、Rounds、平均终局
+分数、历史最高分和动态 Token 桶。
 
 代码位于独立目录
 [`ppo/src/prnt/Joker_Zero_Flash_Inf`](ppo/src/prnt/Joker_Zero_Flash_Inf)，训练配置和说明位于
-[`training/Joker-Zero-Flash-Inf`](training/Joker-Zero-Flash-Inf)。
+[`training/Joker-Zero-Flash-Inf-Blue`](training/Joker-Zero-Flash-Inf-Blue)。
 
 ## 模型
 

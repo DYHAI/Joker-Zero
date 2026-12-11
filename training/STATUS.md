@@ -26,8 +26,10 @@
 - Flash state: paused cleanly at `122,520,000 / 300,000,000`, update `3,063`.
 - Completed final checkpoints: White 20M; Red 40M; Green 60M; Black 80M; Blue 100M.
 - Published checkpoint assets: [`Joker-Zero-Flash/CHECKPOINTS.md`](Joker-Zero-Flash/CHECKPOINTS.md).
-- Active continuation: Joker-Zero-Flash-Inf, White stake endless, 200M additional decisions.
-- Inf status: [`Joker-Zero-Flash-Inf/STATUS.md`](Joker-Zero-Flash-Inf/STATUS.md).
+- Previous Inf continuation: stopped safely at `10,880,000 / update 272`.
+- Active training: Joker-Zero-Flash-Inf Blue Scratch, White stake, Blue deck, endless, 300M
+  decisions from random initialization.
+- Active status: [`Joker-Zero-Flash-Inf-Blue/STATUS.md`](Joker-Zero-Flash-Inf-Blue/STATUS.md).
 - Flash status: [`Joker-Zero-Flash/STATUS.md`](Joker-Zero-Flash/STATUS.md)
 - Previous run: preserved at
   `runs/Six_Tranformer_Rep-v11-20m-warmup20-missing-deck-eval-20261211`

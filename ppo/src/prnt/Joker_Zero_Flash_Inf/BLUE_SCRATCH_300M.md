@@ -1,0 +1,51 @@
+# Joker-Zero-Flash-Inf Blue Scratch 300M
+
+This profile trains the same three-block, single-pass Inf network from random initialization.
+
+## Scope
+
+- White stake only.
+- Blue deck only (`b_blue`).
+- Endless mode after Ante 8 until Game Over or the stage decision limit.
+- 300M decisions total.
+- 160 environments x 250 rollout steps = 40,000 decisions per PPO update.
+- Dynamic Token buckets and the Flash microbatch schedule.
+- Checkpoint and DEV-500 evaluation every 250 updates (`10M` decisions).
+
+## Learning-rate schedule
+
+| Stage | Cumulative step | Muon | AdamW |
+| --- | ---: | ---: | ---: |
+| Blue calibration | 20M | `1.0e-3` | `5.0e-4` |
+| Blue foundation | 40M | `5.0e-4` | `2.5e-4` |
+| Blue economy | 60M | `3.0e-4` | `1.5e-4` |
+| Blue midgame | 80M | `2.5e-4` | `1.25e-4` |
+| Blue long | 100M | `2.5e-4` | `1.25e-4` |
+| Blue deeper | 120M | `1.25e-4` | `6.25e-5` |
+| Blue advanced | 140M | `1.25e-4` | `6.25e-5` |
+| Blue deep specialization | 300M | `1.25e-4` | `6.25e-5` |
+
+Every stage performs one zero-learning-rate update and then ramps through twenty linear warmup
+increments to the target rate.
+
+## Reward
+
+Positive dense score progress:
+
+```text
+clear_reward(a, boss) = 0.08 * sqrt(a) * (1.5 if boss else 1)
+progress = clamp(chips / target, 0, 1)
+r_progress = 0.25 * clear_reward(a, boss) * delta(sqrt(progress))
+```
+
+Blind-clear reward remains `clear_reward(a, boss)`. The dense progress signal is potential-based,
+uses only positive deltas, resets with each target, and caps shaping at one quarter of the clear
+reward. GameOver pays `-0.10`; free ordering moves pay `-0.001`.
+
+## Run
+
+```bash
+cd ppo
+uv run python -m prnt.Joker_Zero_Flash_Inf.blue_curriculum \
+  --run-dir runs/Joker-Zero-Flash-Inf-Blue-Scratch-300M-20261212
+```

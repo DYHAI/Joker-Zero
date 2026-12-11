@@ -133,6 +133,26 @@ fn endless_blind_reward(ante: f64, boss: bool) -> f32 {
     0.08 * depth * boss_multiplier
 }
 
+/// Potential-based score progress within one blind.
+///
+/// The shaping potential is `clear_reward * sqrt(chips/target)`. Only its positive delta is paid,
+/// so fractional target progress provides a dense signal while the full shaping amount is capped
+/// at 25% of the corresponding blind-clear reward.
+fn endless_score_progress_reward(
+    ante: f64,
+    boss: bool,
+    target: f64,
+    chips_before: f64,
+    chips_after: f64,
+) -> f32 {
+    if !target.is_finite() || target <= 0.0 || chips_after <= chips_before {
+        return 0.0;
+    }
+    let before = (chips_before.max(0.0) / target).clamp(0.0, 1.0).sqrt();
+    let after = (chips_after.max(0.0) / target).clamp(0.0, 1.0).sqrt();
+    0.25 * endless_blind_reward(ante, boss) * (after - before) as f32
+}
+
 pub struct SingleEnv {
     pub game: Game,
     scratch: Game,
@@ -728,6 +748,8 @@ impl SingleEnv {
         self.step_count = self.step_count.saturating_add(1);
         let phase_before = self.game.gs.phase;
         let ante_before = self.game.gs.round_resets.ante;
+        let chips_before = self.game.gs.chips;
+        let target_before = self.game.gs.blind.as_ref().map_or(0.0, |blind| blind.chips);
         let was_boss = self.game.gs.blind.as_ref().is_some_and(|b| b.boss);
         let mut is_free_move = false;
         let mut refused = false;
@@ -1009,6 +1031,15 @@ impl SingleEnv {
                 if is_free_move {
                     reward -= 0.001;
                 }
+                if phase_before == Phase::SelectingHand {
+                    reward += endless_score_progress_reward(
+                        ante_before,
+                        was_boss,
+                        target_before,
+                        chips_before,
+                        self.game.gs.chips,
+                    );
+                }
                 if blind_cleared {
                     reward += endless_blind_reward(ante_before, was_boss);
                 }
@@ -1070,7 +1101,7 @@ pub fn resample_hidden_state(game: &mut Game, seed_u64: u64) {
 
 #[cfg(test)]
 mod tests {
-    use super::endless_blind_reward;
+    use super::{endless_blind_reward, endless_score_progress_reward};
 
     #[test]
     fn endless_rewards_increase_with_ante_depth() {
@@ -1086,5 +1117,27 @@ mod tests {
         let boss = endless_blind_reward(8.0, true);
         assert!((boss - 1.5 * small).abs() < 1.0e-6);
         assert!((boss - 1.5 * 0.08 * 8.0_f32.sqrt()).abs() < 1.0e-6);
+    }
+
+    #[test]
+    fn endless_score_progress_is_dense_bounded_and_nonnegative() {
+        let half = endless_score_progress_reward(8.0, false, 100.0, 0.0, 50.0);
+        assert!(half > 0.0);
+        assert!((half - 0.25 * endless_blind_reward(8.0, false) * 0.5_f32.sqrt()).abs() < 1.0e-6);
+        assert_eq!(
+            endless_score_progress_reward(8.0, false, 100.0, 50.0, 20.0),
+            0.0
+        );
+        assert_eq!(
+            endless_score_progress_reward(8.0, false, f64::NAN, 0.0, 50.0),
+            0.0
+        );
+    }
+
+    #[test]
+    fn endless_score_progress_is_capped_at_one_quarter_clear_reward() {
+        let clear = endless_score_progress_reward(12.0, true, 300.0, 0.0, 400.0);
+        let cap = 0.25 * endless_blind_reward(12.0, true);
+        assert!((clear - cap).abs() < 1.0e-6);
     }
 }

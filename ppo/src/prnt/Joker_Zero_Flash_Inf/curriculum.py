@@ -179,6 +179,9 @@ def curriculum_schedule(
         "reward": {
             "mode": "endless",
             "blind_clear": "0.08 * sqrt(ante), multiplied by 1.5 on Boss Blinds",
+            "score_progress": (
+                "0.25 * clear_reward * delta(sqrt(clamp(chips/target, 0, 1)))"
+            ),
             "terminal_failure": -0.10,
             "free_move_friction": -0.001,
         },
