@@ -1,0 +1,65 @@
+# Joker-Zero-Flash-Inf
+
+Joker-Zero-Flash-Inf is the White-stake endless specialization of
+Joker-Zero-Flash. It keeps the exact Flash representation and network:
+
+```text
+3 Entity Transformer blocks, one forward pass, no recurrent loop
+2,284 global values
+255 shared runtime entity tokens
+88 dynamic card features
+637 x 16 exact play previews
+4,090 shared-pointer actions
+all 15 decks
+dynamic token buckets and Flash microbatch schedule
+```
+
+The training distribution changes in four ways:
+
+- stake is always `White` (`1`);
+- all 15 decks remain enabled;
+- an episode continues past Ante 8 until Game Over or its decision limit;
+- the reward grows with Ante depth instead of repeatedly paying the persistent win flag.
+
+## Endless reward
+
+For a blind cleared at Ante `a`:
+
+```text
+r_clear = 0.08 * sqrt(a)
+r_boss_bonus = 0.5 * r_clear
+r_ante8_landmark = 2.0 once, on the Ante-8 Boss clear
+```
+
+Free ordering moves pay `-0.001`; terminal failure pays `-0.10`. The terminal penalty is constant
+so a deeper run always retains its larger accumulated progress return. The square-root curve makes
+Ante 12 worth more than Ante 8, Ante 20 more than Ante 12, and so on, while remaining inside the
+critic's 32-point range.
+
+## Four-stage, 200M-decision continuation schedule
+
+| Stage | Scope | Decision limit | Cumulative budget | Muon / Adam LR |
+| --- | --- | ---: | ---: | --- |
+| White calibration | White endless, 15 decks | 5,000 | 20M | 5e-4 / 2.5e-4 |
+| White mid | White endless, 15 decks | 8,000 | 60M | 3e-4 / 1.5e-4 |
+| White long | White endless, 15 decks | 10,000 | 120M | 2e-4 / 1e-4 |
+| White deep | White endless, 15 decks | 12,000 | 200M | 1.25e-4 / 6.25e-5 |
+
+Each stage uses one zero-LR update followed by 20 linear warmup increments. Evaluation is also
+endless, over all 15 decks, and reports mean/max Ante plus cleared blinds. A resumable checkpoint is
+written every 250 PPO updates (`10M` decisions), in addition to each stage-final checkpoint.
+
+## Train from Flash
+
+Warm starting preserves the Flash policy and EMA. Because endless returns use a wider value range,
+the tactical and macro critic heads are reinitialized while every representation/policy parameter
+is retained:
+
+```bash
+cd ppo
+.venv/bin/python -m prnt.Joker_Zero_Flash_Inf.curriculum \
+  --run-dir runs/Joker-Zero-Flash-Inf-200M-20261212 \
+  --init-checkpoint runs/Joker-Zero-Flash-v1-20261211/stages/07-orange/latest.pt
+```
+
+Omit `--init-checkpoint` to train the variant from scratch.

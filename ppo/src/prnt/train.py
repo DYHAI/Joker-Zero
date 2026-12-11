@@ -67,6 +67,7 @@ class TrainConfig:
     max_steps_per_ep: int = 2500
     max_free_moves: int = 6
     reward_mode: str = "milestone"
+    endless: bool = False
     zero_previews: bool = False
     seed: int = 42
 
@@ -105,9 +106,12 @@ class TrainConfig:
     eval_batch_envs: int = 64
     eval_stake: int | None = None
     eval_all_decks: bool = False
+    eval_endless: bool = False
+    eval_max_steps: int = 2500
     save_every: int = 20
     save_eval_checkpoints: bool = False
     resume: str | None = None
+    init_checkpoint: str | None = None
     compile: bool = False
 
     # Saved-state late-ante boss practice (an ablation; off by default) & plateau LR halving
@@ -178,6 +182,121 @@ def _validate_resume_metadata(
             f"Resume checkpoint model_class mismatch: saved={saved_class!r}, "
             f"expected={expected_class!r}"
         )
+
+
+def _validate_warm_start_metadata(
+    checkpoint: dict[str, Any],
+    raw_model: Any,
+    model_config: ModelConfig,
+) -> bool:
+    """Validate a policy warm start and report whether critic value bins changed."""
+    if not isinstance(checkpoint, dict):
+        raise ValueError(
+            f"Warm-start checkpoint must contain a dict payload, got "
+            f"{type(checkpoint).__name__}"
+        )
+
+    expected_class = type(raw_model).__name__
+    saved_class = checkpoint.get("model_class")
+    flash_classes = {"JokerZeroFlashNet", "JokerZeroFlashInfNet"}
+    if saved_class != expected_class and {saved_class, expected_class} != flash_classes:
+        raise ValueError(
+            f"Warm-start model_class mismatch: saved={saved_class!r}, "
+            f"expected={expected_class!r}"
+        )
+
+    saved_config = checkpoint.get("model_config")
+    if not isinstance(saved_config, dict):
+        raise ValueError("Warm-start checkpoint is missing model_config")
+    expected_config = asdict(model_config)
+    ignored_bounds = {"value_min", "value_max"}
+    structural_saved = {
+        key: value for key, value in saved_config.items() if key not in ignored_bounds
+    }
+    structural_expected = {
+        key: value for key, value in expected_config.items() if key not in ignored_bounds
+    }
+    if structural_saved != structural_expected:
+        raise ValueError(
+            "Warm-start model structure does not match the requested model: "
+            f"saved={structural_saved!r}, expected={structural_expected!r}"
+        )
+
+    saved_experiment = checkpoint.get("experiment_config")
+    expected_experiment = getattr(raw_model, "experiment_config", None)
+    if not isinstance(saved_experiment, dict) or not isinstance(expected_experiment, dict):
+        raise ValueError("Warm-start checkpoint is missing Flash experiment metadata")
+    ignored_experiment_keys = {
+        "architecture",
+        "model_class",
+        "model_config",
+        "inf_config",
+    }
+    saved_metadata = {
+        key: value
+        for key, value in saved_experiment.items()
+        if key not in ignored_experiment_keys
+    }
+    expected_metadata = {
+        key: value
+        for key, value in expected_experiment.items()
+        if key not in ignored_experiment_keys
+    }
+    if saved_metadata != expected_metadata:
+        for key in sorted(set(saved_metadata) | set(expected_metadata)):
+            if saved_metadata.get(key) != expected_metadata.get(key):
+                raise ValueError(
+                    "Warm-start experiment metadata mismatch at "
+                    f"{key!r}: saved={saved_metadata.get(key)!r}, "
+                    f"expected={expected_metadata.get(key)!r}"
+                )
+
+    return bool(
+        saved_config["value_min"] != expected_config["value_min"]
+        or saved_config["value_max"] != expected_config["value_max"]
+    )
+
+
+def _load_warm_start_state(
+    destination: torch.nn.Module,
+    state: dict[str, torch.Tensor],
+    *,
+    reset_value_heads: bool,
+    label: str,
+) -> None:
+    """Load a Flash warm start, optionally retaining newly initialized critic heads."""
+    cleaned = {key.removeprefix("_orig_mod."): value for key, value in state.items()}
+    if reset_value_heads:
+        value_prefixes = (
+            "v_tac_head.",
+            "v_mac_head.",
+            "value_bin_edges",
+            "value_bin_centers",
+        )
+        cleaned = {
+            key: value
+            for key, value in cleaned.items()
+            if not key.startswith(value_prefixes)
+        }
+    missing, unexpected = destination.load_state_dict(cleaned, strict=False)
+    if unexpected:
+        raise ValueError(f"Unexpected {label} warm-start keys: {unexpected}")
+    if not reset_value_heads and missing:
+        raise ValueError(f"Missing {label} warm-start keys: {missing}")
+    if reset_value_heads:
+        allowed_missing = all(
+            key.startswith(
+                (
+                    "v_tac_head.",
+                    "v_mac_head.",
+                    "value_bin_edges",
+                    "value_bin_centers",
+                )
+            )
+            for key in missing
+        )
+        if not allowed_missing:
+            raise ValueError(f"Missing non-critic {label} warm-start keys: {missing}")
 
 
 def _atomic_torch_save(payload: dict[str, Any], path: Path) -> None:
@@ -287,8 +406,14 @@ def validate_train_config(cfg: TrainConfig) -> None:
         raise ValueError("stakes must be a non-empty sequence containing only values 1..8")
     if not 0 < cfg.max_steps_per_ep < 2**32 or not 0 <= cfg.max_free_moves <= 255:
         raise ValueError("max_steps_per_ep must fit u32 and max_free_moves must fit u8")
-    if cfg.reward_mode not in ("milestone", "win_only"):
-        raise ValueError("reward_mode must be 'milestone' or 'win_only'")
+    if cfg.reward_mode not in ("milestone", "win_only", "endless"):
+        raise ValueError("reward_mode must be 'milestone', 'win_only', or 'endless'")
+    if cfg.endless != (cfg.reward_mode == "endless"):
+        raise ValueError(
+            "endless environment mode and endless reward mode must be enabled together"
+        )
+    if cfg.eval_endless != cfg.endless:
+        raise ValueError("evaluation endless mode must match the training endless mode")
     steps_per_update = cfg.num_envs * cfg.rollout_steps
     if cfg.total_steps <= 0 or cfg.total_steps % steps_per_update != 0:
         raise ValueError("total_steps must be a positive multiple of num_envs * rollout_steps")
@@ -315,12 +440,16 @@ def validate_train_config(cfg: TrainConfig) -> None:
         raise ValueError("ema_decay must be in [0, 1)")
     if cfg.eval_seeds <= 0 or cfg.eval_batch_envs <= 0:
         raise ValueError("eval_seeds and eval_batch_envs must be positive")
+    if cfg.eval_max_steps <= 0:
+        raise ValueError("eval_max_steps must be positive")
     if cfg.log_every < 0 or cfg.eval_every < 0 or cfg.save_every < 0:
         raise ValueError("logging, evaluation, and save cadences must be nonnegative")
     if cfg.eval_stake is not None and cfg.eval_stake not in range(1, 9):
         raise ValueError("eval_stake must be null or a value in 1..8")
     if cfg.boss_practice_prob < 0.0 or cfg.boss_practice_prob > 1.0:
         raise ValueError("boss_practice_prob must be in [0, 1]")
+    if cfg.endless and cfg.boss_practice_prob != 0.0:
+        raise ValueError("boss practice is not compatible with endless training")
     if cfg.boss_practice_capture_prob < 0.0 or cfg.boss_practice_capture_prob > 1.0:
         raise ValueError("boss_practice_capture_prob must be in [0, 1]")
     if (
@@ -331,6 +460,8 @@ def validate_train_config(cfg: TrainConfig) -> None:
         raise ValueError("boss-practice capacity and replay limits must be compatible")
     if cfg.lr_plateau_patience < 0 or not 0.0 < cfg.lr_min_scale <= 1.0:
         raise ValueError("LR plateau patience must be nonnegative and min scale in (0, 1]")
+    if cfg.resume is not None and cfg.init_checkpoint is not None:
+        raise ValueError("resume and init_checkpoint are mutually exclusive")
 
 
 def _standardize_masked(x: torch.Tensor, mask: torch.Tensor) -> torch.Tensor:
@@ -562,7 +693,12 @@ def train(
     run_dir.mkdir(parents=True, exist_ok=True)
     (run_dir / "config.json").write_text(json.dumps(asdict(cfg), indent=2))
 
-    v_min, v_max = (-0.5, 8.2) if cfg.reward_mode == "milestone" else (-0.2, 1.2)
+    if cfg.reward_mode == "milestone":
+        v_min, v_max = -0.5, 8.2
+    elif cfg.reward_mode == "endless":
+        v_min, v_max = -0.5, 32.0
+    else:
+        v_min, v_max = -0.2, 1.2
     mcfg = ModelConfig(
         d_model=cfg.d_model,
         n_layers=cfg.n_layers,
@@ -646,6 +782,27 @@ def train(
             warmup_updates_done = 0
         set_learning_rates()
         ema.num_updates = int(ckpt.get("ema_updates", update_idx))
+    elif cfg.init_checkpoint:
+        ckpt = torch.load(cfg.init_checkpoint, map_location=device, weights_only=False)
+        reset_value_heads = _validate_warm_start_metadata(ckpt, raw_model, mcfg)
+        _load_warm_start_state(
+            raw_model,
+            ckpt["model"],
+            reset_value_heads=reset_value_heads,
+            label="policy",
+        )
+        _load_warm_start_state(
+            ema.module,
+            ckpt["ema"],
+            reset_value_heads=reset_value_heads,
+            label="EMA",
+        )
+        set_learning_rates()
+        print(
+            f"Warm start: {cfg.init_checkpoint} | "
+            f"policy/EMA loaded | value_heads_reset={reset_value_heads}",
+            flush=True,
+        )
     else:
         set_learning_rates()
 
@@ -668,7 +825,8 @@ def train(
         f"Training {type(raw_model).__name__} ({n_params:,} params) on {device} | "
         f"envs={cfg.num_envs} threads={cfg.num_threads} T={cfg.rollout_steps} "
         f"B={cfg.num_envs * cfg.rollout_steps:,} previews={not cfg.zero_previews} "
-        f"compile={cfg.compile} boss_practice={cfg.boss_practice_prob:.2f}"
+        f"compile={cfg.compile} boss_practice={cfg.boss_practice_prob:.2f} "
+        f"endless={cfg.endless}"
     )
 
     env = FastBalatroVecEnv(
@@ -682,6 +840,7 @@ def train(
         reward_mode=cfg.reward_mode,
         zero_previews=cfg.zero_previews,
         auto_reset=True,
+        endless=cfg.endless,
     )
     buf = RolloutBuffer(cfg.rollout_steps, cfg.num_envs, pin_memory=(device.type == "cuda"))
 
@@ -1147,6 +1306,8 @@ def train(
                             batch_envs=min(cfg.eval_batch_envs, cfg.eval_seeds),
                             num_threads=cfg.num_threads,
                             max_free_moves=cfg.max_free_moves,
+                            max_steps=cfg.eval_max_steps,
+                            endless=cfg.eval_endless,
                             zero_previews=cfg.zero_previews,
                             device=device,
                         )
@@ -1192,6 +1353,8 @@ def train(
                         batch_envs=min(cfg.eval_batch_envs, cfg.eval_seeds),
                         num_threads=cfg.num_threads,
                         max_free_moves=cfg.max_free_moves,
+                        max_steps=cfg.eval_max_steps,
+                        endless=cfg.eval_endless,
                         zero_previews=cfg.zero_previews,
                         device=device,
                     )
@@ -1480,7 +1643,14 @@ def build_train_parser() -> argparse.ArgumentParser:
     p.add_argument("--ent-tac", type=float, default=0.003)
     p.add_argument("--ent-mac", type=float, default=0.005)
     p.add_argument("--ema-decay", type=float, default=0.995)
-    p.add_argument("--reward-mode", choices=("milestone", "win_only"), default="milestone")
+    p.add_argument(
+        "--reward-mode",
+        choices=("milestone", "win_only", "endless"),
+        default="milestone",
+    )
+    p.add_argument("--endless", action="store_true")
+    p.add_argument("--eval-endless", action="store_true")
+    p.add_argument("--eval-max-steps", type=int, default=2500)
     p.add_argument("--zero-previews", action="store_true")
     p.add_argument("--compile", action="store_true")
     p.add_argument("--run-dir", default="runs/default")
@@ -1494,6 +1664,7 @@ def build_train_parser() -> argparse.ArgumentParser:
     p.add_argument("--save-eval-checkpoints", action="store_true")
     p.add_argument("--seed", type=int, default=42)
     p.add_argument("--resume", default=None)
+    p.add_argument("--init-checkpoint", default=None)
     p.add_argument("--boss-practice-prob", type=float, default=0.0)
     p.add_argument("--boss-practice-min-ante", type=int, default=5)
     p.add_argument("--boss-practice-capacity", type=int, default=4096)
@@ -1547,6 +1718,7 @@ def train_config_from_args(args: argparse.Namespace) -> TrainConfig:
         ent_coef_mac=args.ent_mac,
         ema_decay=args.ema_decay,
         reward_mode=args.reward_mode,
+        endless=getattr(args, "endless", False),
         zero_previews=args.zero_previews,
         compile=args.compile,
         run_dir=args.run_dir,
@@ -1556,10 +1728,13 @@ def train_config_from_args(args: argparse.Namespace) -> TrainConfig:
         eval_batch_envs=args.eval_batch_envs,
         eval_stake=args.eval_stake,
         eval_all_decks=args.eval_all_decks,
+        eval_endless=getattr(args, "eval_endless", False),
+        eval_max_steps=getattr(args, "eval_max_steps", 2500),
         save_every=args.save_every,
         save_eval_checkpoints=args.save_eval_checkpoints,
         seed=args.seed,
         resume=args.resume,
+        init_checkpoint=getattr(args, "init_checkpoint", None),
         boss_practice_prob=args.boss_practice_prob,
         boss_practice_min_ante=args.boss_practice_min_ante,
         boss_practice_capacity=args.boss_practice_capacity,

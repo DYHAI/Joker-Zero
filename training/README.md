@@ -4,6 +4,11 @@ Joker-Zero-Flash has an independent run/config folder at
 [`Joker-Zero-Flash/`](Joker-Zero-Flash/) and is the current first-pass training branch. The
 original Joker-Zero configuration below remains unchanged and can be resumed independently.
 
+Joker-Zero-Flash-Inf is a separate White-stake endless continuation of the paused Flash
+checkpoint. It mixes all 15 decks, trains for 200M decisions from its own step zero, saves every
+10M decisions, and has an independent run/config folder at
+[`Joker-Zero-Flash-Inf/`](Joker-Zero-Flash-Inf/).
+
 The checked-in `curriculum_config.json` is the exact configuration generated for:
 
 ```text

@@ -84,6 +84,29 @@ training run directory and does not overwrite the original Joker-Zero model.
 
 ![Joker-Zero-Flash live training dashboard](ppo/docs/assets/joker-zero-flash-training-dashboard.png)
 
+## Joker-Zero-Flash-Inf
+
+Joker-Zero-Flash-Inf continues the Flash representation and policy into a White-stake endless
+specialization. All 15 decks remain uniformly mixed, but every episode uses White stake and keeps
+playing after Ante 8 until Game Over or its decision limit.
+
+```text
+normal blind clear = 0.08 * sqrt(Ante)
+Boss blind clear   = 1.5 * normal clear reward
+Ante-8 Boss        = one-time additional +2.0
+terminal failure   = -0.10
+free ordering move = -0.001
+```
+
+The 200M-decision continuation starts from the paused Flash checkpoint and uses four learning-rate
+stages (`5e-4/2.5e-4`, `3e-4/1.5e-4`, `2e-4/1e-4`, `1.25e-4/6.25e-5` Muon/Adam). Each stage has
+20 linear warmup increments. A resumable checkpoint is written every 250 updates (`10M`
+decisions), and endless validation covers all 15 decks.
+
+Code lives independently in
+[`ppo/src/prnt/Joker_Zero_Flash_Inf`](ppo/src/prnt/Joker_Zero_Flash_Inf), with run details in
+[`training/Joker-Zero-Flash-Inf`](training/Joker-Zero-Flash-Inf).
+
 ## Model
 
 - Six distinct Entity Transformer blocks: one prelude, four recurrent core blocks executed
@@ -315,6 +338,29 @@ Flash 使用独立目录 [`ppo/src/prnt/Joker_Zero_Flash`](ppo/src/prnt/Joker_Ze
 ### 实时训练面板
 
 ![Joker-Zero-Flash 实时训练面板](ppo/docs/assets/joker-zero-flash-training-dashboard.png)
+
+## Joker-Zero-Flash-Inf
+
+Joker-Zero-Flash-Inf 在 Flash 的完整表征和策略基础上，继续训练 White stake 无尽模式。15 个牌组
+仍然全部均匀混训，但每个 episode 固定 White stake，并在 Ante 8 之后继续打到 Game Over 或决策
+上限。
+
+```text
+普通 Blind 通关 = 0.08 × sqrt(当前 Ante)
+Boss Blind 通关 = 普通奖励 × 1.5
+Ante 8 Boss    = 额外一次性 +2.0
+失败终局        = -0.10
+空闲排序动作    = -0.001
+```
+
+200M decisions 的续训从暂停的 Flash 权重开始，使用四个学习率阶段
+（Muon/Adam：`5e-4/2.5e-4`、`3e-4/1.5e-4`、`2e-4/1e-4`、`1.25e-4/6.25e-5`）。每个阶段都有
+20 段线性 warmup；每 250 个 update（10M decisions）保存一次可恢复 checkpoint，无尽验证覆盖全部
+15 个牌组。
+
+代码位于独立目录
+[`ppo/src/prnt/Joker_Zero_Flash_Inf`](ppo/src/prnt/Joker_Zero_Flash_Inf)，训练配置和说明位于
+[`training/Joker-Zero-Flash-Inf`](training/Joker-Zero-Flash-Inf)。
 
 ## 模型
 

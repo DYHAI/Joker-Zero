@@ -34,6 +34,8 @@ def evaluate_model(
     batch_envs: int = 32,
     num_threads: int = 4,
     max_free_moves: int = 6,
+    max_steps: int = 2500,
+    endless: bool = False,
     zero_previews: bool = False,
     device: torch.device | None = None,
 ) -> FastEvalResult:
@@ -60,9 +62,11 @@ def evaluate_model(
             back_keys=[back],
             stakes=[stake],
             num_threads=min(num_threads, k),
+            max_steps=max_steps,
             max_free_moves=max_free_moves,
             zero_previews=zero_previews,
             auto_reset=False,
+            endless=endless,
         )
         batch = env.reset(seeds=chunk)
         finished = np.zeros(k, dtype=np.bool_)
