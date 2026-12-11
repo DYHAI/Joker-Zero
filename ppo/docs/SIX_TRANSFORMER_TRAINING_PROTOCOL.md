@@ -94,6 +94,11 @@ decks in proportions determined by episode lengths, rather than separate per-dec
 Each evaluation still reports every deck separately using fixed seeds, and the all-deck score is
 the aggregate of those 15 evaluations.
 
+Per-deck results are persisted in both streams. `metrics.jsonl` contains flat fields such as
+`eval_deck_red_win_rate`, `eval_deck_red_win_ci_low`, `eval_deck_red_mean_ante`,
+`eval_deck_red_max_ante`, and `eval_deck_red_mean_rounds`; `diagnostics.jsonl` stores the same
+results under `evaluation.per_deck`.
+
 ## Evaluation and checkpoints
 
 - White-Orange: evaluate every 50 updates (2M decisions), 32 seeds per deck.

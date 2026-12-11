@@ -47,6 +47,9 @@ Every stage, including White, uses a zero-LR update followed by a twenty-increme
 the stage's configured Muon/Adam rate. A same-stage resume preserves warmup progress; a new stage
 resets it.
 
+Each DEV-500 evaluation records per-deck win rate/CI/wins/seeds/mean Ante/max Ante/mean rounds in
+flat `eval_deck_*` metric keys and in the nested `evaluation.per_deck` diagnostics object.
+
 The live training directory is excluded from Git. It contains `latest.pt`, `best.pt`,
 optimizer/EMA state, metrics, diagnostics, and stage manifests.
 

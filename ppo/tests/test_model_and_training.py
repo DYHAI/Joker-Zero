@@ -10,6 +10,7 @@ import pytest
 import torch
 import torch.nn.functional as F
 
+import prnt.train as train_module
 from prnt.env import (
     ACT_ENTITY_ACTION_START,
     ACTION_DIM,
@@ -18,13 +19,14 @@ from prnt.env import (
     NUM_ENTITY_ACTION_TYPES,
     FastBalatroVecEnv,
 )
-from prnt.evaluate import evaluate_model
+from prnt.evaluate import FastEvalResult, evaluate_model
 from prnt.model import BalatroEntityNet, ModelConfig
 from prnt.ppo import (
     ModelEMA,
     build_muon_adamw_optimizers,
     compute_two_timescale_gae,
 )
+from prnt.seeds import wilson_ci
 from prnt.train import (
     RolloutBuffer,
     TrainConfig,
@@ -404,6 +406,71 @@ def test_smoke_train_and_evaluate(tmp_path: Path) -> None:
     ev = evaluate_model(model, split="DEV-500", limit=8, batch_envs=8, num_threads=2, device=device)
     assert ev.n_seeds == 8
     assert ev.mean_ante >= 1.0
+
+
+def test_eval_all_decks_is_written_to_metrics_and_diagnostics(
+    tmp_path: Path,
+    monkeypatch: pytest.MonkeyPatch,
+) -> None:
+    def fake_evaluate(_model: object, **kwargs: object) -> FastEvalResult:
+        back = str(kwargs["back"])
+        wins, ante, rounds, max_ante = (
+            (2, 2.5, 3.5, 4) if back == "b_red" else (1, 1.5, 2.5, 3)
+        )
+        return FastEvalResult(
+            split="DEV-500",
+            n_seeds=4,
+            win_ci=wilson_ci(wins, 4),
+            mean_ante=ante,
+            max_ante=max_ante,
+            mean_rounds=rounds,
+            outcomes=tuple([back == "b_red"] * wins + [False] * (4 - wins)),
+        )
+
+    monkeypatch.setattr(train_module, "evaluate_model", fake_evaluate)
+    cfg = TrainConfig(
+        num_envs=4,
+        num_threads=1,
+        rollout_steps=8,
+        total_steps=32,
+        back_keys=("b_red", "b_blue"),
+        stakes=(1,),
+        minibatch_size=16,
+        microbatch_size=8,
+        ppo_epochs=1,
+        d_model=32,
+        n_layers=1,
+        n_heads=4,
+        d_ff=64,
+        d_subset=16,
+        run_dir=str(tmp_path / "all_decks_eval"),
+        eval_every=1,
+        eval_seeds=4,
+        eval_batch_envs=2,
+        eval_stake=1,
+        eval_all_decks=True,
+        save_every=0,
+        compile=False,
+    )
+    train(cfg)
+
+    metrics = json.loads(
+        (tmp_path / "all_decks_eval" / "metrics.jsonl").read_text().splitlines()[0]
+    )
+    assert metrics["eval_deck_red_win_rate"] == pytest.approx(0.5)
+    assert metrics["eval_deck_red_mean_ante"] == pytest.approx(2.5)
+    assert metrics["eval_deck_blue_win_rate"] == pytest.approx(0.25)
+    assert metrics["eval_deck_blue_mean_rounds"] == pytest.approx(2.5)
+
+    diagnostics = json.loads(
+        (tmp_path / "all_decks_eval" / "diagnostics.jsonl").read_text().splitlines()[0]
+    )
+    evaluation = diagnostics["evaluation"]
+    assert evaluation["split"] == "DEV-500"
+    assert evaluation["stake"] == 1.0
+    assert evaluation["n_decks"] == 2.0
+    assert evaluation["per_deck"]["red"]["wins"] == 2.0
+    assert evaluation["per_deck"]["blue"]["mean_ante"] == pytest.approx(1.5)
 
 
 def test_stage_lr_warmup_is_linear_and_recorded(tmp_path: Path) -> None:

@@ -1,8 +1,8 @@
 # Training status
 
 - Run: `Six_Tranformer_Rep-v11-shared-20261211`
-- Started: 2026-12-11 11:46 Asia/Shanghai
-- State: active White stage, started from scratch with the 20M-stage / 20-increment-warmup schedule
+- Started: pending clean restart after per-deck evaluation logging fix
+- State: previous run archived; new run starts from scratch
 - Scope: all 15 standard decks, all 8 stakes, 300,000,000 decisions
 - Backbone: 6 physical Loop Transformer blocks, 10 effective block passes, 7,921,368 params
 - Observation schema: v11
@@ -17,13 +17,15 @@
 - PPO: minibatch 8,192; per-bucket microbatch
   `896,896,896,896,896,768,640,512,512,448,256,160,112,80`
 - Stage warmup: every stage uses 1 zero-LR update plus 20 linear increments, recorded in checkpoints
+- Evaluation logging: per-deck win rate/CI/wins/seeds/Ante/rounds written to flat metrics and diagnostics
 - Muon/Adam schedule: `1e-3/5e-4`, `5e-4/2.5e-4`, `3e-4/1.5e-4`,
   `2.5e-4/1.25e-4`, then `1.25e-4/6.25e-5`
 - Saved-state/Boss Practice: disabled
 - Curriculum: seven 20M stages through Orange (140M), then 160M Gold (300M total)
 - Runtime: NVIDIA RTX 5060 Ti 16 GB
-- Last recorded snapshot: 120,000 / 300,000,000 decisions (update 3), White stage
-- Current throughput: about 2,700 decisions/sec after the one-time compilation update
+- Last recorded snapshot: previous run archived after 1,600,000 decisions
+- Previous run: preserved at
+  `runs/Six_Tranformer_Rep-v11-20m-warmup20-missing-deck-eval-20261211`
 - Previous 10-warmup run: preserved at
   `runs/Six_Tranformer_Rep-v11-20m-stages-10warmup-20261211`
 - Historical v9 Release:

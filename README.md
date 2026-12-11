@@ -114,6 +114,8 @@ finishes at 300M.
   environments keep independent RNG streams.
 - Evaluation is exhaustive: every checkpoint is evaluated on fixed seeds for each of the 15
   decks, so one deck cannot hide poor performance behind the mixed-deck aggregate.
+- Every per-deck result is persisted: `metrics.jsonl` gets flat `eval_deck_*` fields and
+  `diagnostics.jsonl` gets the same structured data under `evaluation.per_deck`.
 
 ### Stage LR warmup
 
@@ -315,6 +317,8 @@ v11 共享实体池与动态 microbatch 研究见
 - 对固定 environment seed，采样序列可复现；不同并行环境维持独立 RNG stream。
 - 评估不会只看混合牌组总胜率，而是在 15 个牌组上分别使用固定 seed 评估，避免某个牌组
   被总体指标掩盖。
+- 每个牌组的独立结果都会持久化：`metrics.jsonl` 保存 `eval_deck_*` 扁平字段，
+  `diagnostics.jsonl` 同时在 `evaluation.per_deck` 下保存结构化结果。
 
 ### 阶段学习率 warmup
 

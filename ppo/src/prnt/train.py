@@ -1127,6 +1127,8 @@ def train(
                 rec["practice_win_rate"] = float(np.mean(practice_wins)) if practice_wins else 0.0
                 rec.update(bp_buf.stats())
 
+            eval_per_deck: dict[str, dict[str, float]] = {}
+            eval_diagnostic: dict[str, Any] | None = None
             if not stop_requested and cfg.eval_every > 0 and update_idx % cfg.eval_every == 0:
                 eval_stake = cfg.eval_stake if cfg.eval_stake is not None else cfg.stakes[0]
                 if cfg.eval_all_decks and len(cfg.back_keys) > 1:
@@ -1153,6 +1155,23 @@ def train(
                         all_antes.append(ev_b.mean_ante)
                         all_rounds.append(ev_b.mean_rounds)
                         all_max_ante = max(all_max_ante, ev_b.max_ante)
+                        deck_name = bk.removeprefix("b_")
+                        eval_per_deck[deck_name] = {
+                            "win_rate": ev_b.win_ci.rate,
+                            "win_ci_low": ev_b.win_ci.low,
+                            "win_ci_high": ev_b.win_ci.high,
+                            "wins": float(ev_b.win_ci.wins),
+                            "n_seeds": float(ev_b.n_seeds),
+                            "mean_ante": ev_b.mean_ante,
+                            "max_ante": float(ev_b.max_ante),
+                            "mean_rounds": ev_b.mean_rounds,
+                        }
+                        print(
+                            f"    [EVAL {deck_name}] {ev_b.win_ci.format_pct()} "
+                            f"mean_ante={ev_b.mean_ante:.2f} max_ante={ev_b.max_ante} "
+                            f"rounds={ev_b.mean_rounds:.2f}",
+                            flush=True,
+                        )
                     eval_wr = all_wins / max(1, all_total)
                     eval_ante = float(np.mean(all_antes))
                     eval_rounds = float(np.mean(all_rounds))
@@ -1190,6 +1209,20 @@ def train(
                 rec["eval_win_rate"] = eval_wr
                 rec["eval_mean_ante"] = eval_ante
                 rec["eval_mean_rounds"] = eval_rounds
+                for deck_name, deck_metrics in eval_per_deck.items():
+                    for metric_name, value in deck_metrics.items():
+                        rec[f"eval_deck_{deck_name}_{metric_name}"] = float(value)
+                eval_diagnostic = {
+                    "split": "DEV-500",
+                    "stake": float(eval_stake),
+                    "n_decks": float(len(eval_per_deck)),
+                    "aggregate": {
+                        "win_rate": float(eval_wr),
+                        "mean_ante": float(eval_ante),
+                        "mean_rounds": float(eval_rounds),
+                    },
+                    "per_deck": eval_per_deck,
+                }
 
                 improved = (eval_wr > best_win_rate) or (
                     eval_wr == best_win_rate and eval_ante > best_eval_ante
@@ -1299,6 +1332,7 @@ def train(
                         "clip_frac": stats["clip_frac"],
                         "early_stop": stats["early_stop"],
                     },
+                    "evaluation": eval_diagnostic,
                     **diagnostic_nested,
                 }
                 with diagnostics_path.open("a", encoding="utf-8") as fh:

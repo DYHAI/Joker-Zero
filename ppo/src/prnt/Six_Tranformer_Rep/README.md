@@ -82,6 +82,9 @@ value RMSE/MAE/bias/correlation/ECE, deck, stake, ante, phase, Boss-blind losses
 loss reasons. In a mixed-stake stage, these per-stake rows identify whether Gold learning is
 helping or damaging earlier-stake behavior.
 
+At each DEV-500 evaluation, flat `eval_deck_<deck>_*` fields are appended to `metrics.jsonl` and
+the complete per-deck evaluation object is stored at `evaluation.per_deck` in diagnostics.
+
 ## Checkpoint and resume contract
 
 Checkpoints are written to a same-directory temporary file, flushed, fsynced, and atomically
