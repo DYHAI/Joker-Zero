@@ -55,6 +55,8 @@ python -m prnt.Joker_Zero_Flash.curriculum \
   --run-dir runs/Joker-Zero-Flash-v1-20261211
 ```
 
+![Joker-Zero-Flash live training dashboard](docs/assets/joker-zero-flash-training-dashboard.png)
+
 ## v11 representation audit
 
 The public `player_view` audit removed the final inherited entity-zone caps and added the fields
@@ -242,6 +244,8 @@ Joker-Zero-Flash： 3 个物理 Block，单次执行 3 个 Block，不使用 loo
 
 Flash 参数量为 5,182,104，Joker-Zero 为 7,921,368。Flash 使用独立目录
 [`src/prnt/Joker_Zero_Flash`](src/prnt/Joker_Zero_Flash) 和独立训练目录，不覆盖原模型。
+
+![Joker-Zero-Flash 实时训练面板](docs/assets/joker-zero-flash-training-dashboard.png)
 
 ## 课程训练与 15 牌组混训
 

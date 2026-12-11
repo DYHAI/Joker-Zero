@@ -10,6 +10,8 @@ Joker-Zero-Flash: 3 physical blocks, 3 passes, no loop
 
 The Flash model has 5,182,104 parameters versus 7,921,368 for Joker-Zero.
 
+![Joker-Zero-Flash live training dashboard](../../ppo/docs/assets/joker-zero-flash-training-dashboard.png)
+
 All other settings are inherited:
 
 - 2,284 global values, 255 public deck records, and 64 ordered Tags;

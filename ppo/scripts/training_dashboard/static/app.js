@@ -111,7 +111,7 @@
     const training = data.training || {};
     const model = data.model || {};
 
-    $("runName").textContent = data.run || "Six_Tranformer_Rep";
+    $("runName").textContent = data.run || "Joker-Zero";
     $("stageName").textContent = stage.label || "等待数据";
     $("stageIndex").textContent = finite(stage.index)
       ? `STAGE ${String(stage.index).padStart(2, "0")} / ${stage.label || ""}`
@@ -140,7 +140,7 @@
     $("paramCount").textContent = fmtNumber(model.parameters);
     $("modelDetail").textContent = finite(model.layers)
       ? `${fmtNumber(model.layers)}-layer Entity Transformer`
-      : "Six_Tranformer_Rep";
+      : "Joker-Zero";
 
     const tokenBucket = finite(training.token_bucket_max)
       ? Math.round(training.token_bucket_max)

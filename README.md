@@ -80,6 +80,10 @@ Joker-Zero-Flash: 3 physical blocks, executed once = 3 effective passes, no loop
 Flash lives in [`ppo/src/prnt/Joker_Zero_Flash`](ppo/src/prnt/Joker_Zero_Flash) with a separate
 training run directory and does not overwrite the original Joker-Zero model.
 
+### Live training dashboard
+
+![Joker-Zero-Flash live training dashboard](ppo/docs/assets/joker-zero-flash-training-dashboard.png)
+
 ## Model
 
 - Six distinct Entity Transformer blocks: one prelude, four recurrent core blocks executed
@@ -307,6 +311,10 @@ Joker-Zero-Flash： 3 个物理 Block，单次执行，共 3 次有效执行，�
 
 Flash 使用独立目录 [`ppo/src/prnt/Joker_Zero_Flash`](ppo/src/prnt/Joker_Zero_Flash)，不会覆盖
 原有 Joker-Zero 模型或训练配置。
+
+### 实时训练面板
+
+![Joker-Zero-Flash 实时训练面板](ppo/docs/assets/joker-zero-flash-training-dashboard.png)
 
 ## 模型
 
