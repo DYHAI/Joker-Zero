@@ -47,3 +47,6 @@ cd ppo
 uv run python -m prnt.Joker_Zero_Flash_Inf.blue_curriculum \
   --run-dir runs/Joker-Zero-Flash-Inf-Blue-Scratch-300M-20261212
 ```
+
+Current checkpoint download, checksums, reconstruction, and Blue endless inference instructions
+are in [`CHECKPOINTS.md`](CHECKPOINTS.md) and [`INFERENCE.md`](INFERENCE.md).
