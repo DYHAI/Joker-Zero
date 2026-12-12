@@ -1,5 +1,24 @@
 # Joker-Zero-Flash-Inf Blue checkpoints
 
+## Current verified best
+
+Release: [`joker-zero-flash-inf-blue-best-20261212`](https://github.com/DYHAI/Joker-Zero/releases/tag/joker-zero-flash-inf-blue-best-20261212)
+
+This Release is explicitly labeled as the current best checkpoint, not merely the latest training
+step. It was selected across every stage `best.pt` using mean final Ante first and Ante-8 win rate
+as the tie-breaker.
+
+```text
+global step: 170,000,000
+update: 4,250
+mean final Ante: 9.59375
+Ante-8 win rate: 75.0%
+original SHA-256: f5cc6ec7934cf3054a9f4cbe8950ac0fc884ed7c2bde333b35a437a880131295
+```
+
+The Release includes nine checkpoint parts, checksums, `BEST_SELECTION.json`, the exact curriculum,
+and inference commands.
+
 ## Current checkpoint
 
 Release: [`joker-zero-flash-inf-blue-current-20261212`](https://github.com/DYHAI/Joker-Zero/releases/tag/joker-zero-flash-inf-blue-current-20261212)
@@ -28,4 +47,4 @@ sha256sum -c SHA256SUMS.txt
 The Release also contains `COMBINE.txt`, `INFERENCE_COMMAND.txt`,
 `checkpoint_metadata.json`, and the exact stage training configuration.
 
-The complete 300M final checkpoint will be appended after training finishes.
+The complete 1B final checkpoint will be added after training finishes.
