@@ -73,6 +73,7 @@ EPISODE_LIMITS = (
     12_000,
 )
 TOTAL_BUDGET = STAGE_BUDGETS[-1]
+NO_WARMUP_START_STAGE = 9
 
 
 def stage_config(stage: int, run_dir: Path, *, seed: int) -> TrainConfig:
@@ -133,7 +134,7 @@ def stage_config(stage: int, run_dir: Path, *, seed: int) -> TrainConfig:
         max_grad_norm=1.0,
         lr_muon=lr_muon,
         lr_adam=lr_adam,
-        lr_warmup_updates=20,
+        lr_warmup_updates=20 if stage < NO_WARMUP_START_STAGE else 0,
         ema_decay=0.995,
         run_dir=str(run_dir),
         log_every=1,
@@ -176,8 +177,11 @@ def validate_schedule() -> None:
             raise ValueError(f"{name} preset must start without inherited weights")
         if cfg.num_envs * cfg.rollout_steps != DECISIONS_PER_UPDATE:
             raise ValueError(f"{name} must use 40,000 decisions per update")
-        if cfg.lr_warmup_updates != 20:
-            raise ValueError(f"{name} must use 20-increment warmup")
+        expected_warmup = 20 if index < NO_WARMUP_START_STAGE else 0
+        if cfg.lr_warmup_updates != expected_warmup:
+            raise ValueError(
+                f"{name} must use {expected_warmup}-increment LR warmup"
+            )
         if cfg.save_every != 250 or cfg.eval_every != 250:
             raise ValueError(f"{name} must save and evaluate every 10M decisions")
         if cfg.boss_practice_prob != 0.0:

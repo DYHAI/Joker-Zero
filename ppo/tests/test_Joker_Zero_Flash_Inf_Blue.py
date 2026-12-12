@@ -40,7 +40,7 @@ def test_blue_scratch_schedule_is_white_endless_and_from_zero(tmp_path: Path) ->
         assert cfg.reward_mode == "endless"
         assert cfg.init_checkpoint is None
         assert cfg.resume is None
-        assert cfg.lr_warmup_updates == 20
+        assert cfg.lr_warmup_updates == (20 if index <= 8 else 0)
         assert cfg.save_every == cfg.eval_every == 250
         assert (cfg.lr_muon, cfg.lr_adam) == LR_SCHEDULE[index - 1]
 
@@ -55,6 +55,19 @@ def test_blue_scratch_machine_config_records_dense_reward(tmp_path: Path) -> Non
     assert "0.25 * clear_reward" in schedule["reward"]["score_progress"]
     assert [stage["total_steps"] for stage in schedule["stages"]][-1] == 1_000_000_000
     assert all(stage["init_checkpoint"] is None for stage in schedule["stages"])
+    assert [stage["lr_warmup_updates"] for stage in schedule["stages"]] == [
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        20,
+        0,
+        0,
+        0,
+    ]
     assert [
         (stage["lr_muon"], stage["lr_adam"]) for stage in schedule["stages"][-3:]
     ] == [

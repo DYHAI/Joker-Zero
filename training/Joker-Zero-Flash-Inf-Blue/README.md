@@ -32,7 +32,8 @@ checkpoint/resume compatibility, but its configured budget was extended to 1B de
 | Blue billion refinement | 750M | `1.0e-4` | `5.0e-5` |
 | Blue billion final | 1B | `7.5e-5` | `3.75e-5` |
 
-Every stage executes one zero-LR update and then twenty linear warmup increments to its target.
+Stages 1–8 execute one zero-LR update and then twenty linear warmup increments. The three
+300M–1B stages use their target learning rate immediately with no warmup.
 
 ## Reward
 
