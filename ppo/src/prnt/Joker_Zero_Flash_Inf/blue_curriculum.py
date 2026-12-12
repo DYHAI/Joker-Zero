@@ -30,6 +30,8 @@ STAGE_NAMES = (
     "blue-advanced",
     "blue-deep-specialization",
     "blue-billion-deep-specialization",
+    "blue-billion-refinement",
+    "blue-billion-final",
 )
 STAGE_BUDGETS = (
     20_000_000,
@@ -40,6 +42,8 @@ STAGE_BUDGETS = (
     120_000_000,
     140_000_000,
     300_000_000,
+    500_000_000,
+    750_000_000,
     1_000_000_000,
 )
 LR_SCHEDULE = (
@@ -52,8 +56,22 @@ LR_SCHEDULE = (
     (1.25e-4, 6.25e-5),
     (1.25e-4, 6.25e-5),
     (1.25e-4, 6.25e-5),
+    (1.0e-4, 5.0e-5),
+    (7.5e-5, 3.75e-5),
 )
-EPISODE_LIMITS = (5_000, 6_000, 7_000, 8_000, 9_000, 10_000, 11_000, 12_000, 12_000)
+EPISODE_LIMITS = (
+    5_000,
+    6_000,
+    7_000,
+    8_000,
+    9_000,
+    10_000,
+    11_000,
+    12_000,
+    12_000,
+    12_000,
+    12_000,
+)
 TOTAL_BUDGET = STAGE_BUDGETS[-1]
 
 
@@ -96,6 +114,8 @@ def stage_config(stage: int, run_dir: Path, *, seed: int) -> TrainConfig:
             0.0019,
             0.0018,
             0.0018,
+            0.0016,
+            0.0015,
         )[stage - 1],
         ent_coef_mac=(
             0.0035,
@@ -107,6 +127,8 @@ def stage_config(stage: int, run_dir: Path, *, seed: int) -> TrainConfig:
             0.0026,
             0.0025,
             0.0025,
+            0.0023,
+            0.0022,
         )[stage - 1],
         max_grad_norm=1.0,
         lr_muon=lr_muon,

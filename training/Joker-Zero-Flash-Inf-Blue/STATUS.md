@@ -9,7 +9,7 @@
 - Initial LR: Muon `1.0e-3`, AdamW `5.0e-4`.
 - Warmup: one zero-LR update plus 20 linear increments per stage.
 - Checkpoint/evaluation cadence: every 250 updates / 10M decisions.
-- Last checked: update `4,219`, step `168,760,000 / 1,000,000,000`.
+- Last checked: update `4,233`, step `169,320,000 / 1,000,000,000`.
 - Current checkpoint Release:
   [`joker-zero-flash-inf-blue-current-20261212`](https://github.com/DYHAI/Joker-Zero/releases/tag/joker-zero-flash-inf-blue-current-20261212)
 - Checkpoint SHA-256:

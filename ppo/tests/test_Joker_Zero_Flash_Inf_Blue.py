@@ -27,6 +27,8 @@ def test_blue_scratch_schedule_is_white_endless_and_from_zero(tmp_path: Path) ->
         120_000_000,
         140_000_000,
         300_000_000,
+        500_000_000,
+        750_000_000,
         1_000_000_000,
     )
     for index, budget in enumerate(STAGE_BUDGETS, start=1):
@@ -53,3 +55,10 @@ def test_blue_scratch_machine_config_records_dense_reward(tmp_path: Path) -> Non
     assert "0.25 * clear_reward" in schedule["reward"]["score_progress"]
     assert [stage["total_steps"] for stage in schedule["stages"]][-1] == 1_000_000_000
     assert all(stage["init_checkpoint"] is None for stage in schedule["stages"])
+    assert [
+        (stage["lr_muon"], stage["lr_adam"]) for stage in schedule["stages"][-3:]
+    ] == [
+        (1.25e-4, 6.25e-5),
+        (1.0e-4, 5.0e-5),
+        (7.5e-5, 3.75e-5),
+    ]

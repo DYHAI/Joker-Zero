@@ -24,7 +24,9 @@ This profile trains the same three-block, single-pass Inf network from random in
 | Blue deeper | 120M | `1.25e-4` | `6.25e-5` |
 | Blue advanced | 140M | `1.25e-4` | `6.25e-5` |
 | Blue deep specialization | 300M | `1.25e-4` | `6.25e-5` |
-| Blue billion deep specialization | 1B | `1.25e-4` | `6.25e-5` |
+| Blue billion deep specialization | 500M | `1.25e-4` | `6.25e-5` |
+| Blue billion refinement | 750M | `1.0e-4` | `5.0e-5` |
+| Blue billion final | 1B | `7.5e-5` | `3.75e-5` |
 
 Every stage performs one zero-learning-rate update and then ramps through twenty linear warmup
 increments to the target rate.
