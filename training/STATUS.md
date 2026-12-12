@@ -27,7 +27,7 @@
 - Completed final checkpoints: White 20M; Red 40M; Green 60M; Black 80M; Blue 100M.
 - Published checkpoint assets: [`Joker-Zero-Flash/CHECKPOINTS.md`](Joker-Zero-Flash/CHECKPOINTS.md).
 - Previous Inf continuation: stopped safely at `10,880,000 / update 272`.
-- Active training: Joker-Zero-Flash-Inf Blue Scratch, White stake, Blue deck, endless, 300M
+- Active training: Joker-Zero-Flash-Inf Blue Scratch, White stake, Blue deck, endless, 1B
   decisions from random initialization.
 - Active status: [`Joker-Zero-Flash-Inf-Blue/STATUS.md`](Joker-Zero-Flash-Inf-Blue/STATUS.md).
 - Flash status: [`Joker-Zero-Flash/STATUS.md`](Joker-Zero-Flash/STATUS.md)

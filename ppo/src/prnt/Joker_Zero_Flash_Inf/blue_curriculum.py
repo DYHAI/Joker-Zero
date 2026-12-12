@@ -1,4 +1,4 @@
-"""From-scratch 300M White-stake endless training on the Blue deck."""
+"""From-scratch 1B White-stake endless training on the Blue deck."""
 
 from __future__ import annotations
 
@@ -29,6 +29,7 @@ STAGE_NAMES = (
     "blue-deeper",
     "blue-advanced",
     "blue-deep-specialization",
+    "blue-billion-deep-specialization",
 )
 STAGE_BUDGETS = (
     20_000_000,
@@ -39,6 +40,7 @@ STAGE_BUDGETS = (
     120_000_000,
     140_000_000,
     300_000_000,
+    1_000_000_000,
 )
 LR_SCHEDULE = (
     (1.0e-3, 5.0e-4),
@@ -49,8 +51,9 @@ LR_SCHEDULE = (
     (1.25e-4, 6.25e-5),
     (1.25e-4, 6.25e-5),
     (1.25e-4, 6.25e-5),
+    (1.25e-4, 6.25e-5),
 )
-EPISODE_LIMITS = (5_000, 6_000, 7_000, 8_000, 9_000, 10_000, 11_000, 12_000)
+EPISODE_LIMITS = (5_000, 6_000, 7_000, 8_000, 9_000, 10_000, 11_000, 12_000, 12_000)
 TOTAL_BUDGET = STAGE_BUDGETS[-1]
 
 
@@ -83,12 +86,28 @@ def stage_config(stage: int, run_dir: Path, *, seed: int) -> TrainConfig:
         clip_eps=0.2,
         target_kl=0.02,
         vf_coef=1.0,
-        ent_coef_tac=(0.0025, 0.0024, 0.0023, 0.0022, 0.0021, 0.0020, 0.0019, 0.0018)[
-            stage - 1
-        ],
-        ent_coef_mac=(0.0035, 0.0034, 0.0032, 0.0030, 0.0028, 0.0027, 0.0026, 0.0025)[
-            stage - 1
-        ],
+        ent_coef_tac=(
+            0.0025,
+            0.0024,
+            0.0023,
+            0.0022,
+            0.0021,
+            0.0020,
+            0.0019,
+            0.0018,
+            0.0018,
+        )[stage - 1],
+        ent_coef_mac=(
+            0.0035,
+            0.0034,
+            0.0032,
+            0.0030,
+            0.0028,
+            0.0027,
+            0.0026,
+            0.0025,
+            0.0025,
+        )[stage - 1],
         max_grad_norm=1.0,
         lr_muon=lr_muon,
         lr_adam=lr_adam,
@@ -119,8 +138,8 @@ def stage_config(stage: int, run_dir: Path, *, seed: int) -> TrainConfig:
 def validate_schedule() -> None:
     if DECISIONS_PER_UPDATE != 40_000:
         raise ValueError("Blue scratch training expects 40,000 decisions per PPO update")
-    if TOTAL_BUDGET != 300_000_000:
-        raise ValueError("Blue scratch training must total exactly 300M decisions")
+    if TOTAL_BUDGET != 1_000_000_000:
+        raise ValueError("Blue scratch training must total exactly 1B decisions")
     for index, name in enumerate(STAGE_NAMES, start=1):
         cfg = stage_config(index, Path("."), seed=42 + 1009 * (index - 1))
         if cfg.total_steps != STAGE_BUDGETS[index - 1]:
@@ -153,7 +172,7 @@ def curriculum_schedule(run_dir: Path) -> dict[str, Any]:
     return {
         "architecture": INF_ARCHITECTURE,
         "model": "Joker-Zero-Flash-Inf",
-        "profile": "blue-white-endless-from-scratch-300m",
+        "profile": "blue-white-endless-from-scratch-1b",
         "from_scratch": True,
         "stake": "white",
         "deck": BLUE_BACK,

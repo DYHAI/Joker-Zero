@@ -7,7 +7,7 @@ original Joker-Zero configuration below remains unchanged and can be resumed ind
 Joker-Zero-Flash-Inf has two independent profiles. The earlier 15-deck continuation stopped at
 10.88M decisions. The current formal profile is
 [`Joker-Zero-Flash-Inf-Blue/`](Joker-Zero-Flash-Inf-Blue/): Blue deck only, White stake, endless,
-300M decisions from random initialization, original PRNT LR decay, and dense normalized
+1B decisions from random initialization, original PRNT LR decay, and dense normalized
 score-progress shaping.
 
 The checked-in `curriculum_config.json` is the exact configuration generated for:

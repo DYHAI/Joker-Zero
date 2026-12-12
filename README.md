@@ -98,7 +98,7 @@ terminal failure   = -0.10
 free ordering move = -0.001
 ```
 
-The 300M-decision Blue run begins at `1e-3/5e-4` Muon/Adam and follows the original from-scratch
+The 1B-decision Blue run begins at `1e-3/5e-4` Muon/Adam and follows the original from-scratch
 PRNT decay schedule down to `1.25e-4/6.25e-5`. Every stage resets to zero LR and performs twenty
 linear warmup increments. Checkpoints and endless Blue-deck DEV-500 validation run every 10M
 decisions. The live dashboard plots Ante, win rate, rounds, average final score, highest score,
@@ -353,7 +353,7 @@ Boss Blind 通关 = 普通奖励 × 1.5
 空闲排序动作    = -0.001
 ```
 
-Blue 从零训练共 300M decisions，Muon/Adam 初始为 `1e-3/5e-4`，按原 PRNT 从零课程逐步降到
+Blue 从零训练共 1B decisions，Muon/Adam 初始为 `1e-3/5e-4`，按原 PRNT 从零课程逐步降到
 `1.25e-4/6.25e-5`。每个阶段从零学习率开始，执行 20 段线性 warmup；每 10M decisions 保存
 checkpoint，并执行 Blue 牌组的无尽 DEV-500 验证。实时面板显示 Ante、胜率、Rounds、平均终局
 分数、历史最高分和动态 Token 桶。

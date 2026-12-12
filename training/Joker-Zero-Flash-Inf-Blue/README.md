@@ -1,13 +1,16 @@
-# Joker-Zero-Flash-Inf Blue Scratch 300M
+# Joker-Zero-Flash-Inf Blue Scratch 1B
 
 This is the current from-scratch Inf training profile.
+
+The active run directory retains its original `...-300M-20261212` name for uninterrupted
+checkpoint/resume compatibility, but its configured budget was extended to 1B decisions.
 
 ## Scope
 
 - White stake only.
 - Blue deck only: `b_blue`.
 - Endless after Ante 8.
-- 300M decisions from random initialization.
+- 1B decisions from random initialization.
 - Three-block, single-pass `JokerZeroFlashInfNet`, 5,182,104 parameters.
 - 160 environments x 250 decisions = 40,000 decisions per PPO update.
 - 15-deck mixes are intentionally disabled for this profile.
@@ -25,6 +28,7 @@ This is the current from-scratch Inf training profile.
 | Blue deeper | 120M | `1.25e-4` | `6.25e-5` |
 | Blue advanced | 140M | `1.25e-4` | `6.25e-5` |
 | Blue deep specialization | 300M | `1.25e-4` | `6.25e-5` |
+| Blue billion deep specialization | 1B | `1.25e-4` | `6.25e-5` |
 
 Every stage executes one zero-LR update and then twenty linear warmup increments to its target.
 

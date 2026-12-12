@@ -17,7 +17,7 @@ from prnt.Joker_Zero_Flash_Inf.blue_curriculum import (
 
 def test_blue_scratch_schedule_is_white_endless_and_from_zero(tmp_path: Path) -> None:
     validate_schedule()
-    assert TOTAL_BUDGET == 300_000_000
+    assert TOTAL_BUDGET == 1_000_000_000
     assert STAGE_BUDGETS == (
         20_000_000,
         40_000_000,
@@ -27,6 +27,7 @@ def test_blue_scratch_schedule_is_white_endless_and_from_zero(tmp_path: Path) ->
         120_000_000,
         140_000_000,
         300_000_000,
+        1_000_000_000,
     )
     for index, budget in enumerate(STAGE_BUDGETS, start=1):
         cfg = stage_config(index, tmp_path / f"stage-{index}", seed=42 + index)
@@ -47,8 +48,8 @@ def test_blue_scratch_machine_config_records_dense_reward(tmp_path: Path) -> Non
     assert schedule["from_scratch"] is True
     assert schedule["stake"] == "white"
     assert schedule["deck"] == BLUE_BACK
-    assert schedule["total_budget"] == 300_000_000
+    assert schedule["total_budget"] == 1_000_000_000
     assert "score_progress" in schedule["reward"]
     assert "0.25 * clear_reward" in schedule["reward"]["score_progress"]
-    assert [stage["total_steps"] for stage in schedule["stages"]][-1] == 300_000_000
+    assert [stage["total_steps"] for stage in schedule["stages"]][-1] == 1_000_000_000
     assert all(stage["init_checkpoint"] is None for stage in schedule["stages"])

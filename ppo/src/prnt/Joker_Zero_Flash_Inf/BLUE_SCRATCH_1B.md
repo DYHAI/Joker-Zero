@@ -1,4 +1,4 @@
-# Joker-Zero-Flash-Inf Blue Scratch 300M
+# Joker-Zero-Flash-Inf Blue Scratch 1B
 
 This profile trains the same three-block, single-pass Inf network from random initialization.
 
@@ -7,7 +7,7 @@ This profile trains the same three-block, single-pass Inf network from random in
 - White stake only.
 - Blue deck only (`b_blue`).
 - Endless mode after Ante 8 until Game Over or the stage decision limit.
-- 300M decisions total.
+- 1B decisions total.
 - 160 environments x 250 rollout steps = 40,000 decisions per PPO update.
 - Dynamic Token buckets and the Flash microbatch schedule.
 - Checkpoint and DEV-500 evaluation every 250 updates (`10M` decisions).
@@ -24,6 +24,7 @@ This profile trains the same three-block, single-pass Inf network from random in
 | Blue deeper | 120M | `1.25e-4` | `6.25e-5` |
 | Blue advanced | 140M | `1.25e-4` | `6.25e-5` |
 | Blue deep specialization | 300M | `1.25e-4` | `6.25e-5` |
+| Blue billion deep specialization | 1B | `1.25e-4` | `6.25e-5` |
 
 Every stage performs one zero-learning-rate update and then ramps through twenty linear warmup
 increments to the target rate.

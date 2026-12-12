@@ -4,12 +4,12 @@
 - Stake: White only.
 - Deck: Blue (`b_blue`) only.
 - Mode: endless after Ante 8.
-- Budget: 300M decisions.
+- Budget: 1B decisions, extended from the original 300M plan.
 - Reward: depth-scaled clear plus 25%-capped potential-based score progress.
 - Initial LR: Muon `1.0e-3`, AdamW `5.0e-4`.
 - Warmup: one zero-LR update plus 20 linear increments per stage.
 - Checkpoint/evaluation cadence: every 250 updates / 10M decisions.
-- Last checked: update `4,187`, step `167,480,000 / 300,000,000`.
+- Last checked: update `4,219`, step `168,760,000 / 1,000,000,000`.
 - Current checkpoint Release:
   [`joker-zero-flash-inf-blue-current-20261212`](https://github.com/DYHAI/Joker-Zero/releases/tag/joker-zero-flash-inf-blue-current-20261212)
 - Checkpoint SHA-256:
