@@ -108,6 +108,15 @@ Code lives independently in
 [`ppo/src/prnt/Joker_Zero_Flash_Inf`](ppo/src/prnt/Joker_Zero_Flash_Inf), with run details in
 [`training/Joker-Zero-Flash-Inf-Blue`](training/Joker-Zero-Flash-Inf-Blue).
 
+The currently verified best checkpoint is the 480M-step Blue endless policy:
+
+- Release:
+  [`joker-zero-flash-inf-blue-best-480m-20261213`](https://github.com/DYHAI/Joker-Zero/releases/tag/joker-zero-flash-inf-blue-best-480m-20261213)
+- Mean final Ante: `10.1875`
+- Ante-8 completion rate: `93.75%`
+- SHA-256:
+  `d590a31cc4daa40360ca1e65a08e76a510e674ff652935ba33610733e31b98a0`
+
 ## Model
 
 - Six distinct Entity Transformer blocks: one prelude, four recurrent core blocks executed

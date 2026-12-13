@@ -2,49 +2,49 @@
 
 ## Current verified best
 
-Release: [`joker-zero-flash-inf-blue-best-20261213`](https://github.com/DYHAI/Joker-Zero/releases/tag/joker-zero-flash-inf-blue-best-20261213)
+Release: [`joker-zero-flash-inf-blue-best-480m-20261213`](https://github.com/DYHAI/Joker-Zero/releases/tag/joker-zero-flash-inf-blue-best-480m-20261213)
 
 This Release is explicitly labeled as the current best checkpoint, not merely the latest training
-step. It was selected across every stage `best.pt` using mean final Ante first and Ante-8 win rate
-as the tie-breaker.
+step. It was revalidated across every stage `best.pt` after training passed 492M decisions, using
+mean final Ante first and Ante-8 win rate as the tie-breaker.
 
 ```text
-global step: 370,000,000
-update: 9,250
-mean final Ante: 10.125
-Ante-8 win rate: 87.5%
-original SHA-256: e9802d7e385ff4f04cc8e256314053f8ff7ba75fe9c19883dbe41264a22e0575
+global step: 480,000,000
+update: 12,000
+mean final Ante: 10.1875
+Ante-8 win rate: 93.75%
+original SHA-256: d590a31cc4daa40360ca1e65a08e76a510e674ff652935ba33610733e31b98a0
 ```
 
 The Release includes nine checkpoint parts, checksums, `BEST_SELECTION.json`, the exact curriculum,
-and inference commands.
+training-stage configuration, reconstruction instructions, and inference commands.
 
-## Current checkpoint
+Download and reconstruct the best checkpoint:
+
+```bash
+gh release download joker-zero-flash-inf-blue-best-480m-20261213 \
+  --repo DYHAI/Joker-Zero \
+  --dir inf-blue-best-480m
+
+cd inf-blue-best-480m
+cat Joker-Zero-Flash-Inf-Blue-BEST-step-480000000.pt.part-* \
+  > Joker-Zero-Flash-Inf-Blue-BEST-step-480000000.pt
+sha256sum -c SHA256SUMS.txt
+```
+
+## Earlier resumable checkpoint
 
 Release: [`joker-zero-flash-inf-blue-current-20261212`](https://github.com/DYHAI/Joker-Zero/releases/tag/joker-zero-flash-inf-blue-current-20261212)
 
-```text
-global step: 167,480,000 / 300,000,000
+```bash
+global step: 167,480,000
 update: 4,187
 model: JokerZeroFlashInfNet
 original SHA-256: 0c2e47d6e5f005a22d9b5a6db48503a162f4f75db0974c158973d9d5980f1352
 ```
 
-This is the latest resumable checkpoint, not the final 300M checkpoint. The checkpoint is split
-into nine 8 MB release assets to avoid GitHub single-file upload timeouts.
+This is retained as an earlier resumable snapshot. It has been superseded by the 480M best
+checkpoint above.
 
-```bash
-gh release download joker-zero-flash-inf-blue-current-20261212 \
-  --repo DYHAI/Joker-Zero \
-  --dir inf-blue-current
-
-cd inf-blue-current
-cat Joker-Zero-Flash-Inf-Blue-current-step-167480000.pt.part-* \
-  > Joker-Zero-Flash-Inf-Blue-current-step-167480000.pt
-sha256sum -c SHA256SUMS.txt
-```
-
-The Release also contains `COMBINE.txt`, `INFERENCE_COMMAND.txt`,
-`checkpoint_metadata.json`, and the exact stage training configuration.
-
-The complete 1B final checkpoint will be added after training finishes.
+Training continues beyond 480M. The complete 1B final checkpoint will be added after training
+finishes; `latest.pt` is local and must not be confused with the selected `best.pt`.
