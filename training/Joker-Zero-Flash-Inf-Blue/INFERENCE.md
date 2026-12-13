@@ -8,7 +8,7 @@ After reconstructing the checkpoint from [`CHECKPOINTS.md`](CHECKPOINTS.md):
 For the explicitly marked current-best checkpoint, use the same command with:
 
 ```text
-Joker-Zero-Flash-Inf-Blue-BEST-step-170000000.pt
+Joker-Zero-Flash-Inf-Blue-BEST-step-370000000.pt
 ```
 
 ```bash

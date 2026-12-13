@@ -2,18 +2,18 @@
 
 ## Current verified best
 
-Release: [`joker-zero-flash-inf-blue-best-20261212`](https://github.com/DYHAI/Joker-Zero/releases/tag/joker-zero-flash-inf-blue-best-20261212)
+Release: [`joker-zero-flash-inf-blue-best-20261213`](https://github.com/DYHAI/Joker-Zero/releases/tag/joker-zero-flash-inf-blue-best-20261213)
 
 This Release is explicitly labeled as the current best checkpoint, not merely the latest training
 step. It was selected across every stage `best.pt` using mean final Ante first and Ante-8 win rate
 as the tie-breaker.
 
 ```text
-global step: 170,000,000
-update: 4,250
-mean final Ante: 9.59375
-Ante-8 win rate: 75.0%
-original SHA-256: f5cc6ec7934cf3054a9f4cbe8950ac0fc884ed7c2bde333b35a437a880131295
+global step: 370,000,000
+update: 9,250
+mean final Ante: 10.125
+Ante-8 win rate: 87.5%
+original SHA-256: e9802d7e385ff4f04cc8e256314053f8ff7ba75fe9c19883dbe41264a22e0575
 ```
 
 The Release includes nine checkpoint parts, checksums, `BEST_SELECTION.json`, the exact curriculum,
