@@ -1,16 +1,16 @@
-# Joker-Zero-Flash-Inf Blue Scratch 1B
+# Joker-Zero-Flash-Inf Blue Scratch 2B
 
 This is the current from-scratch Inf training profile.
 
 The active run directory retains its original `...-300M-20261212` name for uninterrupted
-checkpoint/resume compatibility, but its configured budget was extended to 1B decisions.
+checkpoint/resume compatibility, but its configured budget is now 2B decisions.
 
 ## Scope
 
 - White stake only.
 - Blue deck only: `b_blue`.
 - Endless after Ante 8.
-- 1B decisions from random initialization.
+- 2B decisions from random initialization.
 - Three-block, single-pass `JokerZeroFlashInfNet`, 5,182,104 parameters.
 - 160 environments x 250 decisions = 40,000 decisions per PPO update.
 - 15-deck mixes are intentionally disabled for this profile.
@@ -31,9 +31,14 @@ checkpoint/resume compatibility, but its configured budget was extended to 1B de
 | Blue billion deep specialization | 500M | `1.25e-4` | `6.25e-5` |
 | Blue billion refinement | 750M | `1.0e-4` | `5.0e-5` |
 | Blue billion final | 1B | `7.5e-5` | `3.75e-5` |
+| Blue 1B consolidation | 1.25B | `6.0e-5` | `3.0e-5` |
+| Blue 1250M deep refinement | 1.5B | `5.0e-5` | `2.5e-5` |
+| Blue 1500M final refinement | 1.75B | `4.0e-5` | `2.0e-5` |
+| Blue 2B final | 2B | `3.0e-5` | `1.5e-5` |
 
-Stages 1–8 execute one zero-LR update and then twenty linear warmup increments. The three
-300M–1B stages use their target learning rate immediately with no warmup.
+Stages 1–8 execute one zero-LR update and then twenty linear warmup increments. Refinement
+stages 9–15 use their target learning rate immediately with no warmup. The extension preserves
+the model, EMA, both optimizers, global step, and the complete original 1B schedule.
 
 ## Reward
 

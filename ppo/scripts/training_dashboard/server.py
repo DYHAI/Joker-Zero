@@ -79,14 +79,29 @@ class MetricsStore:
 class TrainingReader:
     def __init__(self, run_dir: Path) -> None:
         self.run_dir = run_dir.resolve()
-        self.curriculum = read_json(self.run_dir / "curriculum_config.json")
+        self.curriculum_path = self.run_dir / "curriculum_config.json"
+        self.curriculum: dict[str, Any] = {}
+        self._curriculum_signature: tuple[int, int] | None = None
+        self._curriculum_lock = threading.Lock()
         self.store = MetricsStore()
+
+    def _refresh_curriculum(self) -> dict[str, Any]:
+        try:
+            stat = self.curriculum_path.stat()
+            signature = (stat.st_mtime_ns, stat.st_size)
+        except OSError:
+            signature = None
+        with self._curriculum_lock:
+            if signature != self._curriculum_signature:
+                self.curriculum = read_json(self.curriculum_path)
+                self._curriculum_signature = signature
+            return self.curriculum
 
     def _stage_rows(self) -> list[dict[str, Any]]:
         stages_root = self.run_dir / "stages"
         if not stages_root.is_dir():
             return []
-        configured = self.curriculum.get("stages", [])
+        configured = self._refresh_curriculum().get("stages", [])
         configured = configured if isinstance(configured, list) else []
         stages: list[dict[str, Any]] = []
         for stage_dir in sorted(stages_root.iterdir()):
@@ -145,6 +160,7 @@ class TrainingReader:
             return None
 
     def snapshot(self) -> dict[str, Any]:
+        curriculum = self._refresh_curriculum()
         stages = self._stage_rows()
         if not stages:
             return {
@@ -180,10 +196,10 @@ class TrainingReader:
         if latest_step is None:
             latest_step = stage["latest_step"]
         global_step = latest_step or previous_target
-        total_target = finite_float(self.curriculum.get("total_budget"))
+        total_target = finite_float(curriculum.get("total_budget"))
         if total_target is None:
             total_target = target
-        decisions_per_update = finite_float(self.curriculum.get("decisions_per_update"))
+        decisions_per_update = finite_float(curriculum.get("decisions_per_update"))
         global_update = (
             math.floor(global_step / decisions_per_update)
             if global_step is not None
@@ -424,6 +440,8 @@ class ResourceSampler:
                 arg in {
                     "prnt.Six_Tranformer_Rep.curriculum",
                     "prnt.Joker_Zero_Flash.curriculum",
+                    "prnt.Joker_Zero_Flash_Inf.curriculum",
+                    "prnt.Joker_Zero_Flash_Inf.blue_curriculum",
                 }
                 for arg in argv
             )

@@ -10,6 +10,7 @@ from prnt.Joker_Zero_Flash_Inf.blue_curriculum import (
     STAGE_BUDGETS,
     TOTAL_BUDGET,
     curriculum_schedule,
+    legacy_curriculum_schedule,
     stage_config,
     validate_schedule,
 )
@@ -17,7 +18,7 @@ from prnt.Joker_Zero_Flash_Inf.blue_curriculum import (
 
 def test_blue_scratch_schedule_is_white_endless_and_from_zero(tmp_path: Path) -> None:
     validate_schedule()
-    assert TOTAL_BUDGET == 1_000_000_000
+    assert TOTAL_BUDGET == 2_000_000_000
     assert STAGE_BUDGETS == (
         20_000_000,
         40_000_000,
@@ -30,6 +31,10 @@ def test_blue_scratch_schedule_is_white_endless_and_from_zero(tmp_path: Path) ->
         500_000_000,
         750_000_000,
         1_000_000_000,
+        1_250_000_000,
+        1_500_000_000,
+        1_750_000_000,
+        2_000_000_000,
     )
     for index, budget in enumerate(STAGE_BUDGETS, start=1):
         cfg = stage_config(index, tmp_path / f"stage-{index}", seed=42 + index)
@@ -50,10 +55,10 @@ def test_blue_scratch_machine_config_records_dense_reward(tmp_path: Path) -> Non
     assert schedule["from_scratch"] is True
     assert schedule["stake"] == "white"
     assert schedule["deck"] == BLUE_BACK
-    assert schedule["total_budget"] == 1_000_000_000
+    assert schedule["total_budget"] == 2_000_000_000
     assert "score_progress" in schedule["reward"]
     assert "0.25 * clear_reward" in schedule["reward"]["score_progress"]
-    assert [stage["total_steps"] for stage in schedule["stages"]][-1] == 1_000_000_000
+    assert [stage["total_steps"] for stage in schedule["stages"]][-1] == 2_000_000_000
     assert all(stage["init_checkpoint"] is None for stage in schedule["stages"])
     assert [stage["lr_warmup_updates"] for stage in schedule["stages"]] == [
         20,
@@ -67,11 +72,27 @@ def test_blue_scratch_machine_config_records_dense_reward(tmp_path: Path) -> Non
         0,
         0,
         0,
+        0,
+        0,
+        0,
+        0,
     ]
     assert [
-        (stage["lr_muon"], stage["lr_adam"]) for stage in schedule["stages"][-3:]
+        (stage["lr_muon"], stage["lr_adam"]) for stage in schedule["stages"][-7:]
     ] == [
         (1.25e-4, 6.25e-5),
         (1.0e-4, 5.0e-5),
         (7.5e-5, 3.75e-5),
+        (6.0e-5, 3.0e-5),
+        (5.0e-5, 2.5e-5),
+        (4.0e-5, 2.0e-5),
+        (3.0e-5, 1.5e-5),
     ]
+
+
+def test_legacy_1b_curriculum_remains_available_for_safe_migration(tmp_path: Path) -> None:
+    schedule = legacy_curriculum_schedule(tmp_path / "blue-2b")
+    assert schedule["profile"] == "blue-white-endless-from-scratch-1b"
+    assert schedule["total_budget"] == 1_000_000_000
+    assert len(schedule["stages"]) == 11
+    assert schedule["stages"][-1]["total_steps"] == 1_000_000_000

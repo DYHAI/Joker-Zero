@@ -73,6 +73,6 @@ Omit `--init-checkpoint` to train the variant from scratch.
 
 ## Blue deck from scratch
 
-The independent 1B Blue/White endless profile is documented in
-[`BLUE_SCRATCH_1B.md`](BLUE_SCRATCH_1B.md). It starts from random initialization using the
+The independent 2B Blue/White endless profile is documented in
+[`BLUE_SCRATCH_2B.md`](BLUE_SCRATCH_2B.md). It starts from random initialization using the
 original from-scratch PRNT learning-rate schedule and the dense score-progress reward.

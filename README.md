@@ -98,11 +98,12 @@ terminal failure   = -0.10
 free ordering move = -0.001
 ```
 
-The 1B-decision Blue run begins at `1e-3/5e-4` Muon/Adam, then decays to
+The 2B-decision Blue run begins at `1e-3/5e-4` Muon/Adam, then decays to
 `1.25e-4/6.25e-5` for 300–500M, `1.0e-4/5.0e-5` for 500–750M, and
-`7.5e-5/3.75e-5` for 750M–1B. Stages 1–8 use twenty warmup increments; the 300M–1B stages apply
-their target LR immediately. Checkpoints and endless Blue-deck DEV-500 validation run every 10M
-decisions.
+`7.5e-5/3.75e-5` for 750M–1B. The extension then uses `6e-5/3e-5` for 1–1.25B,
+`5e-5/2.5e-5` for 1.25–1.5B, `4e-5/2e-5` for 1.5–1.75B, and `3e-5/1.5e-5`
+for 1.75–2B. Stages 1–8 use twenty warmup increments; all refinement stages apply their target LR
+immediately. Checkpoints and endless Blue-deck DEV-500 validation run every 10M decisions.
 
 Code lives independently in
 [`ppo/src/prnt/Joker_Zero_Flash_Inf`](ppo/src/prnt/Joker_Zero_Flash_Inf), with run details in
@@ -362,10 +363,11 @@ Boss Blind 通关 = 普通奖励 × 1.5
 空闲排序动作    = -0.001
 ```
 
-Blue 从零训练共 1B decisions，Muon/Adam 初始为 `1e-3/5e-4`，并在 300–500M 使用
+Blue 从零训练共 2B decisions，Muon/Adam 初始为 `1e-3/5e-4`，并在 300–500M 使用
 `1.25e-4/6.25e-5`、500–750M 使用 `1.0e-4/5.0e-5`、750M–1B 使用
-`7.5e-5/3.75e-5`。前 8 阶段执行 20 段线性 warmup，300M–1B 的后三个阶段直接使用目标学习率，
-不再 warmup；每 10M decisions 保存
+`7.5e-5/3.75e-5`。1B 后继续使用 `6e-5/3e-5`、`5e-5/2.5e-5`、
+`4e-5/2e-5`、`3e-5/1.5e-5`，每 250M 降一档，直到 2B。前 8 阶段执行 20 段线性
+warmup，后续细分阶段均直接使用目标学习率，不再 warmup；每 10M decisions 保存
 checkpoint，并执行 Blue 牌组的无尽 DEV-500 验证。实时面板显示 Ante、胜率、Rounds、平均终局
 分数、历史最高分和动态 Token 桶。
 

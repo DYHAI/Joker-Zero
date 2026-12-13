@@ -46,5 +46,5 @@ original SHA-256: 0c2e47d6e5f005a22d9b5a6db48503a162f4f75db0974c158973d9d5980f13
 This is retained as an earlier resumable snapshot. It has been superseded by the 480M best
 checkpoint above.
 
-Training continues beyond 480M. The complete 1B final checkpoint will be added after training
+Training continues beyond 480M. The complete 2B final checkpoint will be added after training
 finishes; `latest.pt` is local and must not be confused with the selected `best.pt`.

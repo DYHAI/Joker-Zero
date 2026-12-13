@@ -1,4 +1,4 @@
-"""From-scratch 1B White-stake endless training on the Blue deck."""
+"""From-scratch 2B White-stake endless training on the Blue deck."""
 
 from __future__ import annotations
 
@@ -20,6 +20,10 @@ from prnt.Six_Tranformer_Rep.curriculum import (
 from prnt.train import TrainConfig, train
 
 BLUE_BACK = "b_blue"
+PROFILE = "blue-white-endless-from-scratch-2b"
+LEGACY_PROFILE = "blue-white-endless-from-scratch-1b"
+LEGACY_TOTAL_BUDGET = 1_000_000_000
+LEGACY_STAGE_COUNT = 11
 STAGE_NAMES = (
     "blue-calibration",
     "blue-foundation",
@@ -32,6 +36,10 @@ STAGE_NAMES = (
     "blue-billion-deep-specialization",
     "blue-billion-refinement",
     "blue-billion-final",
+    "blue-1b-consolidation",
+    "blue-1250m-deep-refinement",
+    "blue-1500m-final-refinement",
+    "blue-2b-final",
 )
 STAGE_BUDGETS = (
     20_000_000,
@@ -45,6 +53,10 @@ STAGE_BUDGETS = (
     500_000_000,
     750_000_000,
     1_000_000_000,
+    1_250_000_000,
+    1_500_000_000,
+    1_750_000_000,
+    2_000_000_000,
 )
 LR_SCHEDULE = (
     (1.0e-3, 5.0e-4),
@@ -58,6 +70,10 @@ LR_SCHEDULE = (
     (1.25e-4, 6.25e-5),
     (1.0e-4, 5.0e-5),
     (7.5e-5, 3.75e-5),
+    (6.0e-5, 3.0e-5),
+    (5.0e-5, 2.5e-5),
+    (4.0e-5, 2.0e-5),
+    (3.0e-5, 1.5e-5),
 )
 EPISODE_LIMITS = (
     5_000,
@@ -67,6 +83,10 @@ EPISODE_LIMITS = (
     9_000,
     10_000,
     11_000,
+    12_000,
+    12_000,
+    12_000,
+    12_000,
     12_000,
     12_000,
     12_000,
@@ -117,6 +137,10 @@ def stage_config(stage: int, run_dir: Path, *, seed: int) -> TrainConfig:
             0.0018,
             0.0016,
             0.0015,
+            0.0014,
+            0.0013,
+            0.0012,
+            0.0010,
         )[stage - 1],
         ent_coef_mac=(
             0.0035,
@@ -130,6 +154,10 @@ def stage_config(stage: int, run_dir: Path, *, seed: int) -> TrainConfig:
             0.0025,
             0.0023,
             0.0022,
+            0.0021,
+            0.0020,
+            0.0019,
+            0.0017,
         )[stage - 1],
         max_grad_norm=1.0,
         lr_muon=lr_muon,
@@ -161,8 +189,8 @@ def stage_config(stage: int, run_dir: Path, *, seed: int) -> TrainConfig:
 def validate_schedule() -> None:
     if DECISIONS_PER_UPDATE != 40_000:
         raise ValueError("Blue scratch training expects 40,000 decisions per PPO update")
-    if TOTAL_BUDGET != 1_000_000_000:
-        raise ValueError("Blue scratch training must total exactly 1B decisions")
+    if TOTAL_BUDGET != 2_000_000_000:
+        raise ValueError("Blue scratch training must total exactly 2B decisions")
     for index, name in enumerate(STAGE_NAMES, start=1):
         cfg = stage_config(index, Path("."), seed=42 + 1009 * (index - 1))
         if cfg.total_steps != STAGE_BUDGETS[index - 1]:
@@ -198,7 +226,7 @@ def curriculum_schedule(run_dir: Path) -> dict[str, Any]:
     return {
         "architecture": INF_ARCHITECTURE,
         "model": "Joker-Zero-Flash-Inf",
-        "profile": "blue-white-endless-from-scratch-1b",
+        "profile": PROFILE,
         "from_scratch": True,
         "stake": "white",
         "deck": BLUE_BACK,
@@ -227,6 +255,15 @@ def curriculum_schedule(run_dir: Path) -> dict[str, Any]:
     }
 
 
+def legacy_curriculum_schedule(run_dir: Path) -> dict[str, Any]:
+    """Reconstruct the exact pre-extension 1B schedule for safe migration."""
+    schedule = curriculum_schedule(run_dir)
+    schedule["profile"] = LEGACY_PROFILE
+    schedule["total_budget"] = LEGACY_TOTAL_BUDGET
+    schedule["stages"] = schedule["stages"][:LEGACY_STAGE_COUNT]
+    return schedule
+
+
 def _checkpoint_step(path: Path) -> int:
     checkpoint = torch.load(path, map_location="cpu", weights_only=False)
     return int(checkpoint.get("global_step", 0))
@@ -244,8 +281,14 @@ def _append_event(path: Path, payload: dict[str, Any]) -> None:
         handle.write(json.dumps(payload, sort_keys=True) + "\n")
 
 
+def _write_json_atomic(path: Path, payload: dict[str, Any]) -> None:
+    temporary = path.with_suffix(path.suffix + ".tmp")
+    temporary.write_text(json.dumps(payload, indent=2) + "\n", encoding="utf-8")
+    temporary.replace(path)
+
+
 def run_curriculum(run_dir: Path) -> None:
-    """Train Blue/White endless from random initialization through 300M decisions."""
+    """Train Blue/White endless from random initialization through 2B decisions."""
     validate_schedule()
     run_dir.mkdir(parents=True, exist_ok=True)
     checkpoint_dir = run_dir / "checkpoints"
@@ -256,11 +299,30 @@ def run_curriculum(run_dir: Path) -> None:
     schedule = curriculum_schedule(run_dir)
     schedule_json = json.loads(json.dumps(schedule))
     config_path = run_dir / "curriculum_config.json"
+    migrated_from_1b = False
     if config_path.is_file():
         existing = json.loads(config_path.read_text(encoding="utf-8"))
         if existing != schedule_json:
-            raise ValueError(f"existing Blue curriculum config at {config_path} does not match")
-    config_path.write_text(json.dumps(schedule_json, indent=2) + "\n", encoding="utf-8")
+            legacy = legacy_curriculum_schedule(run_dir)
+            if existing != json.loads(json.dumps(legacy)):
+                raise ValueError(
+                    f"existing Blue curriculum config at {config_path} does not match"
+                )
+            legacy_path = run_dir / "curriculum_config_1b.json"
+            if not legacy_path.is_file():
+                _write_json_atomic(legacy_path, existing)
+            migrated_from_1b = True
+    _write_json_atomic(config_path, schedule_json)
+    if migrated_from_1b:
+        _append_event(
+            manifest_path,
+            {
+                "event": "curriculum_budget_extended",
+                "from_budget": LEGACY_TOTAL_BUDGET,
+                "to_budget": TOTAL_BUDGET,
+                "legacy_config": str(run_dir / "curriculum_config_1b.json"),
+            },
+        )
 
     for stage in range(1, len(STAGE_NAMES) + 1):
         target_step = STAGE_BUDGETS[stage - 1]

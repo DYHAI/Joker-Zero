@@ -7,6 +7,8 @@ import json
 from pathlib import Path
 from types import ModuleType
 
+import pytest
+
 ROOT = Path(__file__).resolve().parents[1]
 SERVER_PATH = ROOT / "scripts" / "training_dashboard" / "server.py"
 DASHBOARD_STATIC = ROOT / "scripts" / "training_dashboard" / "static"
@@ -143,6 +145,28 @@ def test_snapshot_switches_atomically_to_empty_new_stage(tmp_path: Path) -> None
     assert snapshot["training"]["step"] == 10_000_000
     assert snapshot["training"]["update"] == 250
     assert [row["stage_label"] for row in snapshot["history"]] == ["White"]
+
+
+def test_snapshot_reloads_curriculum_budget_after_file_update(tmp_path: Path) -> None:
+    server = _load_dashboard_server()
+    run_dir = tmp_path / "run"
+    _write_curriculum(run_dir)
+    _write_stage(
+        run_dir,
+        "01-white",
+        [{"update": 250, "step": 10_000_000, "train_mean_ante": 4.0}],
+    )
+    reader = server.TrainingReader(run_dir)
+    assert reader.snapshot()["training"]["total_target"] == 30_000_000
+
+    config_path = run_dir / "curriculum_config.json"
+    config = json.loads(config_path.read_text(encoding="utf-8"))
+    config["total_budget"] = 60_000_000
+    config_path.write_text(json.dumps(config), encoding="utf-8")
+
+    snapshot = reader.snapshot()
+    assert snapshot["training"]["total_target"] == 60_000_000
+    assert snapshot["training"]["progress_pct"] == pytest.approx(100.0 / 6.0)
 
 
 def test_dashboard_static_includes_realtime_token_chart() -> None:

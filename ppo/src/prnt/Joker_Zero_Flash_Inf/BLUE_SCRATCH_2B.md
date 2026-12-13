@@ -1,4 +1,4 @@
-# Joker-Zero-Flash-Inf Blue Scratch 1B
+# Joker-Zero-Flash-Inf Blue Scratch 2B
 
 This profile trains the same three-block, single-pass Inf network from random initialization.
 
@@ -7,7 +7,7 @@ This profile trains the same three-block, single-pass Inf network from random in
 - White stake only.
 - Blue deck only (`b_blue`).
 - Endless mode after Ante 8 until Game Over or the stage decision limit.
-- 1B decisions total.
+- 2B decisions total.
 - 160 environments x 250 rollout steps = 40,000 decisions per PPO update.
 - Dynamic Token buckets and the Flash microbatch schedule.
 - Checkpoint and DEV-500 evaluation every 250 updates (`10M` decisions).
@@ -27,10 +27,16 @@ This profile trains the same three-block, single-pass Inf network from random in
 | Blue billion deep specialization | 500M | `1.25e-4` | `6.25e-5` |
 | Blue billion refinement | 750M | `1.0e-4` | `5.0e-5` |
 | Blue billion final | 1B | `7.5e-5` | `3.75e-5` |
+| Blue 1B consolidation | 1.25B | `6.0e-5` | `3.0e-5` |
+| Blue 1250M deep refinement | 1.5B | `5.0e-5` | `2.5e-5` |
+| Blue 1500M final refinement | 1.75B | `4.0e-5` | `2.0e-5` |
+| Blue 2B final | 2B | `3.0e-5` | `1.5e-5` |
 
 Stages 1–8 perform one zero-learning-rate update and then ramp through twenty linear warmup
-increments. The 300M–1B refinement stages 9–11 use their target learning rate immediately without
-warmup.
+increments. Refinement stages 9–15 use their target learning rate immediately without warmup.
+The original 1B curriculum remains byte-for-byte reproducible through
+`legacy_curriculum_schedule()`; the four new stages extend it without resetting the model,
+optimizer, EMA, or global step.
 
 ## Reward
 
