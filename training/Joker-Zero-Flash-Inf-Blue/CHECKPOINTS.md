@@ -2,11 +2,39 @@
 
 ## Current verified best
 
-Release: [`joker-zero-flash-inf-blue-best-480m-20261213`](https://github.com/DYHAI/Joker-Zero/releases/tag/joker-zero-flash-inf-blue-best-480m-20261213)
+Release: [`joker-zero-flash-inf-blue-best-610m-20261214`](https://github.com/DYHAI/Joker-Zero/releases/tag/joker-zero-flash-inf-blue-best-610m-20261214)
 
 This Release is explicitly labeled as the current best checkpoint, not merely the latest training
-step. It was revalidated across every stage `best.pt` after training passed 492M decisions, using
+step. It was revalidated across every stage `best.pt` after training passed 660M decisions, using
 mean final Ante first and Ante-8 win rate as the tie-breaker.
+
+```text
+global step: 610,000,000
+update: 15,250
+mean final Ante: 10.9375
+Ante-8 win rate: 96.875%
+original SHA-256: dbb8ac26f81b542307d67e6a91c249a1eb78f0ac6d5b6f6d78e14fb2d137f871
+```
+
+The Release includes the complete EMA checkpoint, nine reconstruction parts, checksums,
+`BEST_SELECTION.json`, the 2B curriculum, training-stage configuration, reconstruction instructions,
+strict-load metadata, and inference commands.
+
+Download and verify the complete checkpoint:
+
+```bash
+gh release download joker-zero-flash-inf-blue-best-610m-20261214 \
+  --repo DYHAI/Joker-Zero \
+  --dir inf-blue-best-610m \
+  --pattern 'Joker-Zero-Flash-Inf-Blue-BEST-step-610000000.pt'
+
+cd inf-blue-best-610m
+sha256sum Joker-Zero-Flash-Inf-Blue-BEST-step-610000000.pt
+```
+
+## Previous best
+
+Release: [`joker-zero-flash-inf-blue-best-480m-20261213`](https://github.com/DYHAI/Joker-Zero/releases/tag/joker-zero-flash-inf-blue-best-480m-20261213)
 
 ```text
 global step: 480,000,000
@@ -16,21 +44,7 @@ Ante-8 win rate: 93.75%
 original SHA-256: d590a31cc4daa40360ca1e65a08e76a510e674ff652935ba33610733e31b98a0
 ```
 
-The Release includes nine checkpoint parts, checksums, `BEST_SELECTION.json`, the exact curriculum,
-training-stage configuration, reconstruction instructions, and inference commands.
-
-Download and reconstruct the best checkpoint:
-
-```bash
-gh release download joker-zero-flash-inf-blue-best-480m-20261213 \
-  --repo DYHAI/Joker-Zero \
-  --dir inf-blue-best-480m
-
-cd inf-blue-best-480m
-cat Joker-Zero-Flash-Inf-Blue-BEST-step-480000000.pt.part-* \
-  > Joker-Zero-Flash-Inf-Blue-BEST-step-480000000.pt
-sha256sum -c SHA256SUMS.txt
-```
+This Release is retained as a historical best for comparison and reproducibility.
 
 ## Earlier resumable checkpoint
 

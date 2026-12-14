@@ -9,11 +9,11 @@
 - Initial LR: Muon `1.0e-3`, AdamW `5.0e-4`.
 - Warmup: one zero-LR update plus 20 linear increments in stages 1-8; none thereafter.
 - Checkpoint/evaluation cadence: every 250 updates / 10M decisions.
-- Status snapshot: update `13,005`, step `520,200,000 / 2,000,000,000` (2026-12-13 23:09 CST).
-- Current verified best: step `480,000,000`, update `12,000`, mean final Ante `10.1875`,
-  Ante-8 win rate `93.75%`.
+- Status snapshot: update `16,513`, step `660,520,000 / 2,000,000,000` (2026-12-14 11:37 CST).
+- Current verified best: step `610,000,000`, update `15,250`, mean final Ante `10.9375`,
+  Ante-8 win rate `96.875%`.
 - Current-best Release:
-  [`joker-zero-flash-inf-blue-best-480m-20261213`](https://github.com/DYHAI/Joker-Zero/releases/tag/joker-zero-flash-inf-blue-best-480m-20261213)
+  [`joker-zero-flash-inf-blue-best-610m-20261214`](https://github.com/DYHAI/Joker-Zero/releases/tag/joker-zero-flash-inf-blue-best-610m-20261214)
 - Best-checkpoint SHA-256:
-  `d590a31cc4daa40360ca1e65a08e76a510e674ff652935ba33610733e31b98a0`
+  `dbb8ac26f81b542307d67e6a91c249a1eb78f0ac6d5b6f6d78e14fb2d137f871`
 - Live dashboard: `http://localhost:62825` and `http://localhost:8772`.
