@@ -109,17 +109,18 @@ Code lives independently in
 [`ppo/src/prnt/Joker_Zero_Flash_Inf`](ppo/src/prnt/Joker_Zero_Flash_Inf), with run details in
 [`training/Joker-Zero-Flash-Inf-Blue`](training/Joker-Zero-Flash-Inf-Blue).
 
-The currently verified best checkpoint is the 900M-step Blue endless policy:
+The currently verified best checkpoint is the 1.06B-step Blue endless policy:
 
 - Release:
-  [`joker-zero-flash-inf-blue-best-900m-20261215`](https://github.com/DYHAI/Joker-Zero/releases/tag/joker-zero-flash-inf-blue-best-900m-20261215)
-- DEV-32 mean final Ante: `11.09375`
-- DEV-32 Ante-8 completion rate: `93.75%`
+  [`joker-zero-flash-inf-blue-best-1060m-20261216`](https://github.com/DYHAI/Joker-Zero/releases/tag/joker-zero-flash-inf-blue-best-1060m-20261216)
+- DEV-32 mean final Ante: `11.21875`
+- DEV-32 Ante-8 completion rate: `96.875%`
 - TEST-256 Ante-8 completion rate: `92.97%`
-- TEST-256 mean final score: `2,407,426`
-- TEST-256 maximum final score: `263,044,208`
+- TEST-256 mean final score: `2,600,002`
+- TEST-256 maximum final score: `247,247,904`
+- TEST-256 maximum single-Blind score: `939,771,422`
 - SHA-256:
-  `057887eacc6af278f06c8b4b1e327f7eef303482ce83efbb61923f3ccf87b851`
+  `1af86c35c26a98d3dd0880804b463d7d1368637c5f8336ff6c7cd18d413e8364`
 
 ## Model
 
