@@ -8,14 +8,14 @@ After reconstructing the checkpoint from [`CHECKPOINTS.md`](CHECKPOINTS.md):
 For the explicitly marked current-best checkpoint, use the same command with:
 
 ```text
-Joker-Zero-Flash-Inf-Blue-BEST-step-610000000.pt
+Joker-Zero-Flash-Inf-Blue-BEST-step-900000000.pt
 ```
 
 ```bash
 cd ppo
 
 uv run python scripts/eval_endless.py \
-  /path/to/Joker-Zero-Flash-Inf-Blue-BEST-step-610000000.pt \
+  /path/to/Joker-Zero-Flash-Inf-Blue-BEST-step-900000000.pt \
   --backs b_blue \
   --stake 1 \
   --split DEV-500 \
