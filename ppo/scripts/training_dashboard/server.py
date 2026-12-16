@@ -19,6 +19,7 @@ from typing import Any
 STATIC_DIR = Path(__file__).resolve().parent / "static"
 PARAM_RE = re.compile(r"\((?P<count>[\d,]+)\s+params\)")
 STAGE_RE = re.compile(r"^(?P<index>\d+)-(?P<name>[a-z0-9_-]+)$")
+MAX_HISTORY_POINTS = 1_200
 
 
 def finite_float(value: Any) -> float | None:
@@ -55,25 +56,132 @@ def read_jsonl(path: Path) -> list[dict[str, Any]]:
     return rows
 
 
+def _parse_jsonl_bytes(data: bytes) -> list[dict[str, Any]]:
+    rows: list[dict[str, Any]] = []
+    for raw in data.splitlines():
+        line = raw.strip()
+        if not line:
+            continue
+        try:
+            row = json.loads(line.decode("utf-8", errors="replace"))
+        except ValueError:
+            continue
+        if isinstance(row, dict):
+            rows.append(row)
+    return rows
+
+
 class MetricsStore:
     def __init__(self) -> None:
         self._lock = threading.Lock()
-        self._cache: dict[Path, tuple[tuple[int, int], list[dict[str, Any]]]] = {}
+        # (inode, size, mtime_ns, rows, consumed_byte_offset)
+        self._cache: dict[
+            Path, tuple[int, int, int, list[dict[str, Any]], int]
+        ] = {}
 
     def read(self, path: Path) -> list[dict[str, Any]]:
         try:
             stat = path.stat()
         except OSError:
             return []
-        signature = (stat.st_mtime_ns, stat.st_size)
         with self._lock:
             cached = self._cache.get(path)
-            if cached is not None and cached[0] == signature:
-                return cached[1]
-        rows = read_jsonl(path)
-        with self._lock:
-            self._cache[path] = (signature, rows)
+            if cached is not None:
+                inode, size, mtime_ns, rows, offset = cached
+                if (inode, size, mtime_ns) == (stat.st_ino, stat.st_size, stat.st_mtime_ns):
+                    return rows
+                if (
+                    inode == stat.st_ino
+                    and stat.st_size > size
+                    and stat.st_mtime_ns >= mtime_ns
+                ):
+                    try:
+                        with path.open("rb") as handle:
+                            handle.seek(offset)
+                            appended = handle.read(stat.st_size - offset)
+                    except OSError:
+                        return rows
+                    complete = appended.rfind(b"\n") + 1
+                    if complete > 0:
+                        rows.extend(_parse_jsonl_bytes(appended[:complete]))
+                        offset += complete
+                    self._cache[path] = (
+                        stat.st_ino,
+                        stat.st_size,
+                        stat.st_mtime_ns,
+                        rows,
+                        offset,
+                    )
+                    return rows
+
+            rows = read_jsonl(path)
+            offset = stat.st_size
+            self._cache[path] = (
+                stat.st_ino,
+                stat.st_size,
+                stat.st_mtime_ns,
+                rows,
+                offset,
+            )
+            return rows
+
+
+def _downsample_history(
+    rows: list[dict[str, Any]], max_points: int = MAX_HISTORY_POINTS
+) -> list[dict[str, Any]]:
+    """Keep stage/evaluation/peak milestones and uniformly sample the rest."""
+    if len(rows) <= max_points:
         return rows
+
+    mandatory: set[int] = {0, len(rows) - 1}
+    groups: dict[int, list[int]] = {}
+    for index, row in enumerate(rows):
+        stage_index = int(row.get("stage_index") or 0)
+        groups.setdefault(stage_index, []).append(index)
+        if any(
+            finite_float(row.get(key)) is not None
+            for key in ("eval_ante", "eval_win_rate", "eval_rounds")
+        ):
+            mandatory.add(index)
+
+    running_max = float("-inf")
+    for index, row in enumerate(rows):
+        observed = finite_float(row.get("max_score_observed"))
+        if observed is not None and observed > running_max:
+            running_max = observed
+            mandatory.add(index)
+
+    for indices in groups.values():
+        mandatory.add(indices[0])
+        mandatory.add(indices[-1])
+
+    mandatory = set(sorted(mandatory)[:max_points])
+    remaining = max(0, max_points - len(mandatory))
+    available_by_stage = {
+        stage_index: [index for index in indices if index not in mandatory]
+        for stage_index, indices in groups.items()
+    }
+    total_available = sum(len(indices) for indices in available_by_stage.values())
+    selected = set(mandatory)
+
+    if remaining > 0 and total_available > 0:
+        allocations: list[tuple[int, int]] = []
+        for stage_index, indices in available_by_stage.items():
+            allocation = int(remaining * len(indices) / total_available)
+            allocations.append((stage_index, allocation))
+
+        for stage_index, allocation in allocations:
+            indices = available_by_stage[stage_index]
+            if not indices or allocation <= 0:
+                continue
+            if allocation == 1:
+                selected.add(indices[len(indices) // 2])
+                continue
+            for slot in range(allocation):
+                position = round(slot * (len(indices) - 1) / (allocation - 1))
+                selected.add(indices[position])
+
+    return [rows[index] for index in sorted(selected)[:max_points]]
 
 
 class TrainingReader:
@@ -83,6 +191,7 @@ class TrainingReader:
         self.curriculum: dict[str, Any] = {}
         self._curriculum_signature: tuple[int, int] | None = None
         self._curriculum_lock = threading.Lock()
+        self._parameter_count_cache: int | None = None
         self.store = MetricsStore()
 
     def _refresh_curriculum(self) -> dict[str, Any]:
@@ -146,6 +255,8 @@ class TrainingReader:
         return stages
 
     def _parameter_count(self) -> int | None:
+        if self._parameter_count_cache is not None:
+            return self._parameter_count_cache
         log_path = self.run_dir.parent / f"{self.run_dir.name}.log"
         try:
             text = log_path.read_text(encoding="utf-8", errors="replace")
@@ -155,7 +266,8 @@ class TrainingReader:
         if match is None:
             return None
         try:
-            return int(match.group("count").replace(",", ""))
+            self._parameter_count_cache = int(match.group("count").replace(",", ""))
+            return self._parameter_count_cache
         except ValueError:
             return None
 
@@ -274,6 +386,8 @@ class TrainingReader:
             if observed is not None:
                 running_max_score = max(running_max_score, observed)
             row["max_score"] = running_max_score
+        history_total_points = len(history)
+        history = _downsample_history(history)
 
         stage_spans = [
             {
@@ -341,6 +455,8 @@ class TrainingReader:
                 "name": model_name,
             },
             "stage_spans": stage_spans,
+            "history_total_points": history_total_points,
+            "history_returned_points": len(history),
             "history": history,
         }
 

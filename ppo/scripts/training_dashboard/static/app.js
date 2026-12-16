@@ -3,6 +3,8 @@
 
   const NS = "http://www.w3.org/2000/svg";
   const number = new Intl.NumberFormat("en-US");
+  const POLL_INTERVAL_MS = 3000;
+  const FETCH_TIMEOUT_MS = 15000;
   const STAGE_COLORS = [
     "#c96442",
     "#a95f63",
@@ -803,10 +805,15 @@
   }
 
   async function refresh() {
-    if (state.inFlight) return;
+    if (state.inFlight || document.hidden) return;
     state.inFlight = true;
+    const controller = new AbortController();
+    const timeout = window.setTimeout(() => controller.abort(), FETCH_TIMEOUT_MS);
     try {
-      const response = await fetch("/api/training", { cache: "no-store" });
+      const response = await fetch("/api/training", {
+        cache: "no-store",
+        signal: controller.signal,
+      });
       if (!response.ok) throw new Error(`HTTP ${response.status}`);
       const data = await response.json();
       state.data = data;
@@ -815,8 +822,10 @@
       renderResources(data.system || {});
       renderCharts(data.history || [], data.stage_spans || []);
     } catch (error) {
-      showError(`无法读取训练数据：${error.message}`);
+      const message = error.name === "AbortError" ? "请求超时" : error.message;
+      showError(`无法读取训练数据：${message}`);
     } finally {
+      window.clearTimeout(timeout);
       state.inFlight = false;
     }
   }
@@ -834,5 +843,5 @@
   });
 
   refresh();
-  state.pollTimer = window.setInterval(refresh, 1500);
+  state.pollTimer = window.setInterval(refresh, POLL_INTERVAL_MS);
 })();

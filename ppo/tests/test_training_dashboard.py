@@ -192,7 +192,59 @@ def test_dashboard_static_includes_realtime_token_chart() -> None:
     assert "filteredSeries(rndSeries)" in javascript
     assert "filteredSeries(maxScoreSeries)" in javascript
     assert "secondaryFilteredSeries" in javascript
+    assert "POLL_INTERVAL_MS = 3000" in javascript
+    assert "AbortController" in javascript
+    assert "document.hidden" in javascript
     assert "EMA 滤波" in html
     assert "实线：EMA 滤波" in html
     assert ".line-chart .filtered-line" in stylesheet
     assert "stroke-dasharray: 5 5" in stylesheet
+
+
+def test_metrics_store_reads_only_appended_rows(tmp_path: Path) -> None:
+    server = _load_dashboard_server()
+    metrics = tmp_path / "metrics.jsonl"
+    metrics.write_text(
+        '{"step": 1}\n{"step": 2}\n',
+        encoding="utf-8",
+    )
+    store = server.MetricsStore()
+    assert [row["step"] for row in store.read(metrics)] == [1, 2]
+
+    def fail_full_read(_path: Path) -> list[dict]:
+        raise AssertionError("existing metrics file was reread from the beginning")
+
+    server.read_jsonl = fail_full_read
+    with metrics.open("a", encoding="utf-8") as handle:
+        handle.write('{"step": 3}\n')
+    assert [row["step"] for row in store.read(metrics)] == [1, 2, 3]
+
+    with metrics.open("a", encoding="utf-8") as handle:
+        handle.write('{"step": 4')
+    assert [row["step"] for row in store.read(metrics)] == [1, 2, 3]
+    with metrics.open("a", encoding="utf-8") as handle:
+        handle.write("}\n")
+    assert [row["step"] for row in store.read(metrics)] == [1, 2, 3, 4]
+
+
+def test_history_downsampling_preserves_stage_eval_and_peak_points() -> None:
+    server = _load_dashboard_server()
+    rows = []
+    for index in range(2_500):
+        rows.append(
+            {
+                "step": index,
+                "stage_index": 1 if index < 800 else 2 if index < 1_800 else 3,
+                "eval_ante": 10.0 if index == 650 else None,
+                "eval_win_rate": 0.9 if index == 650 else None,
+                "eval_rounds": 30.0 if index == 650 else None,
+                "max_score_observed": 10_000.0 if index == 1_700 else 1.0,
+            }
+        )
+
+    sampled = server._downsample_history(rows)
+    sampled_steps = {row["step"] for row in sampled}
+
+    assert len(sampled) <= server.MAX_HISTORY_POINTS
+    assert {0, 799, 800, 1_700, 1_799, 1_800, 2_499} <= sampled_steps
+    assert 650 in sampled_steps
