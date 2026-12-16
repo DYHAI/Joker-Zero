@@ -1,7 +1,6 @@
 # Joker-Zero-Flash-Inf Blue Scratch status
 
-- State: temporarily paused at the end of update 31,512; resumable from the saved
-  stage-13 `latest.pt`.
+- State: active; resumed from the saved stage-13 `latest.pt` at step `1,260,480,000`.
 - Stake: White only.
 - Deck: Blue (`b_blue`) only.
 - Mode: endless after Ante 8.
@@ -10,7 +9,7 @@
 - Initial LR: Muon `1.0e-3`, AdamW `5.0e-4`.
 - Warmup: one zero-LR update plus 20 linear increments in stages 1-8; none thereafter.
 - Checkpoint/evaluation cadence: every 250 updates / 10M decisions.
-- Status snapshot: update `31,512`, step `1,260,480,000 / 2,000,000,000`, Stage 13
+- Status snapshot: update `31,514`, step `1,260,560,000 / 2,000,000,000`, Stage 13
   (`Blue-1250M-Deep-Refinement`).
 - Current locally verified best: step `1,120,000,000`, update `28,000`, DEV-32 mean final Ante
   `11.375`, DEV-32 Ante-8 win rate `100%`; TEST-256 win rate `94.53%`, mean final score
