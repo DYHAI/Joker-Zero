@@ -121,6 +121,8 @@ another `1B` decisions. It is Blue-only and remains endless:
   `7.5e-5/3.75e-5`, `5e-5/2.5e-5`, and `3e-5/1.5e-5` at 250M intervals.
 - Model, EMA, optimizers, and absolute global step continue without reset.
 - The dashboard shows the additional Golden budget as `0 / 1B`.
+- First published checkpoint:
+  [`joker-zero-flash-inf-blue-golden-first-1480m-20261217`](https://github.com/DYHAI/Joker-Zero/releases/tag/joker-zero-flash-inf-blue-golden-first-1480m-20261217).
 
 Configuration and status:
 [`training/Joker-Zero-Flash-Inf-Blue-Golden`](training/Joker-Zero-Flash-Inf-Blue-Golden).
@@ -407,6 +409,8 @@ checkpoint，并执行 Blue 牌组的无尽 DEV-500 验证。实时面板显示 
   `7.5e-5/3.75e-5`、`5e-5/2.5e-5`、`3e-5/1.5e-5`。
 - 模型、EMA、优化器与绝对全局步数连续保留，不重置模型。
 - 监控台将新追加预算显示为 `0 / 1B`。
+- 已发布的第一个 Golden 检查点：
+  [`joker-zero-flash-inf-blue-golden-first-1480m-20261217`](https://github.com/DYHAI/Joker-Zero/releases/tag/joker-zero-flash-inf-blue-golden-first-1480m-20261217)。
 
 配置与状态：
 [`training/Joker-Zero-Flash-Inf-Blue-Golden`](training/Joker-Zero-Flash-Inf-Blue-Golden)。

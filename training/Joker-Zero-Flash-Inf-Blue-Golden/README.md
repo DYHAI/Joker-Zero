@@ -46,6 +46,9 @@ The dashboard displays the Golden continuation independently as `0 / 1B`, with s
 relative to the continuation origin. Historical chart records retain absolute steps through
 `absolute_step`.
 
+Published checkpoints, checksums and eight-Stake TEST-256 results are recorded in
+[`CHECKPOINTS.md`](CHECKPOINTS.md).
+
 ## Launch
 
 ```bash
