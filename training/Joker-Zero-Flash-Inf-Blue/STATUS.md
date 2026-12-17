@@ -1,6 +1,7 @@
 # Joker-Zero-Flash-Inf Blue Scratch status
 
-- State: active; resumed from the saved stage-13 `latest.pt` at step `1,260,480,000`.
+- State: paused at absolute step `1,472,000,000`; continued by the independent
+  [`Golden 1B run`](../Joker-Zero-Flash-Inf-Blue-Golden/STATUS.md).
 - Stake: White only.
 - Deck: Blue (`b_blue`) only.
 - Mode: endless after Ante 8.
@@ -9,7 +10,7 @@
 - Initial LR: Muon `1.0e-3`, AdamW `5.0e-4`.
 - Warmup: one zero-LR update plus 20 linear increments in stages 1-8; none thereafter.
 - Checkpoint/evaluation cadence: every 250 updates / 10M decisions.
-- Status snapshot: update `31,514`, step `1,260,560,000 / 2,000,000,000`, Stage 13
+- Status snapshot: update `36,800`, step `1,472,000,000 / 2,000,000,000`, Stage 13
   (`Blue-1250M-Deep-Refinement`).
 - Current locally verified best: step `1,120,000,000`, update `28,000`, DEV-32 mean final Ante
   `11.375`, DEV-32 Ante-8 win rate `100%`; TEST-256 win rate `94.53%`, mean final score
@@ -18,4 +19,4 @@
   `ed7e9977593bceb1a6830e79f17640c63733f24c625e7724a2b4926b1d49b389`
 - Latest uploaded Release:
   [`joker-zero-flash-inf-blue-best-1060m-20261216`](https://github.com/DYHAI/Joker-Zero/releases/tag/joker-zero-flash-inf-blue-best-1060m-20261216)
-- Dashboard retained: `http://localhost:62825` and `http://localhost:8772`.
+- The two dashboard ports now monitor the Golden continuation.

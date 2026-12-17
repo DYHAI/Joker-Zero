@@ -76,3 +76,7 @@ Omit `--init-checkpoint` to train the variant from scratch.
 The independent 2B Blue/White endless profile is documented in
 [`BLUE_SCRATCH_2B.md`](BLUE_SCRATCH_2B.md). It starts from random initialization using the
 original from-scratch PRNT learning-rate schedule and the dense score-progress reward.
+
+The 1B Gold-stake continuation with 20% easier-stake replay is documented in
+[`GOLDEN_CONTINUATION_1B.md`](GOLDEN_CONTINUATION_1B.md). It resumes the current Blue policy,
+optimizer state, and EMA without resetting the model.

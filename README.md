@@ -109,6 +109,22 @@ Code lives independently in
 [`ppo/src/prnt/Joker_Zero_Flash_Inf`](ppo/src/prnt/Joker_Zero_Flash_Inf), with run details in
 [`training/Joker-Zero-Flash-Inf-Blue`](training/Joker-Zero-Flash-Inf-Blue).
 
+### Golden 1B continuation
+
+The active continuation starts from the latest Blue checkpoint at absolute step `1.472B` and adds
+another `1B` decisions. It is Blue-only and remains endless:
+
+- Training Stake mix: **80% Gold + 20% uniformly sampled White–Orange**.
+- Exact table: 28 Gold entries plus one entry for each lower Stake in a 35-entry sampler.
+- Validation: Gold Stake, Blue, DEV-32 every 10M decisions.
+- Learning rates: `1e-4/5e-5` for the first 250M with 20-update warmup, then
+  `7.5e-5/3.75e-5`, `5e-5/2.5e-5`, and `3e-5/1.5e-5` at 250M intervals.
+- Model, EMA, optimizers, and absolute global step continue without reset.
+- The dashboard shows the additional Golden budget as `0 / 1B`.
+
+Configuration and status:
+[`training/Joker-Zero-Flash-Inf-Blue-Golden`](training/Joker-Zero-Flash-Inf-Blue-Golden).
+
 The currently verified best checkpoint is the 1.06B-step Blue endless policy:
 
 - Release:
@@ -378,6 +394,22 @@ checkpoint，并执行 Blue 牌组的无尽 DEV-500 验证。实时面板显示 
 代码位于独立目录
 [`ppo/src/prnt/Joker_Zero_Flash_Inf`](ppo/src/prnt/Joker_Zero_Flash_Inf)，训练配置和说明位于
 [`training/Joker-Zero-Flash-Inf-Blue`](training/Joker-Zero-Flash-Inf-Blue)。
+
+### Golden 1B 续训
+
+当前新阶段从绝对步数 `1.472B` 的最新 Blue 权重继续，再增加 `1B` decisions；仍然只训练 Blue
+牌组并保持无尽模式：
+
+- 训练 Stake 混合：**80% Gold + 20% 均匀抽取 White–Orange**。
+- 精确实现：35 项采样表中 28 项为 Gold，其余 7 个低难度各 1 项。
+- 验证：每 10M steps 在 Gold Stake、Blue 牌组上执行 DEV-32 无尽验证。
+- 学习率：前 250M 为 `1e-4/5e-5` 并使用 20-update warmup，之后每 250M 降为
+  `7.5e-5/3.75e-5`、`5e-5/2.5e-5`、`3e-5/1.5e-5`。
+- 模型、EMA、优化器与绝对全局步数连续保留，不重置模型。
+- 监控台将新追加预算显示为 `0 / 1B`。
+
+配置与状态：
+[`training/Joker-Zero-Flash-Inf-Blue-Golden`](training/Joker-Zero-Flash-Inf-Blue-Golden)。
 
 ## 模型
 

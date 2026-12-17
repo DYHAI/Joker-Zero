@@ -248,3 +248,39 @@ def test_history_downsampling_preserves_stage_eval_and_peak_points() -> None:
     assert len(sampled) <= server.MAX_HISTORY_POINTS
     assert {0, 799, 800, 1_700, 1_799, 1_800, 2_499} <= sampled_steps
     assert 650 in sampled_steps
+
+
+def test_snapshot_tracks_additional_budget_relative_to_continuation_origin(
+    tmp_path: Path,
+) -> None:
+    server = _load_dashboard_server()
+    run_dir = tmp_path / "golden"
+    run_dir.mkdir()
+    start_step = 1_480_000_000
+    config = {
+        "decisions_per_update": 40_000,
+        "total_budget": 1_000_000_000,
+        "progress_start_step": start_step,
+        "progress_target_step": start_step + 1_000_000_000,
+        "stages": [{"name": "golden", "total_steps": start_step + 250_000_000}],
+    }
+    (run_dir / "curriculum_config.json").write_text(json.dumps(config), encoding="utf-8")
+    _write_stage(
+        run_dir,
+        "01-golden",
+        [{"update": 1, "step": start_step + 80_000, "train_mean_ante": 8.0}],
+    )
+
+    snapshot = server.TrainingReader(run_dir).snapshot()
+    assert snapshot["training"]["step"] == 80_000
+    assert snapshot["training"]["total_target"] == 1_000_000_000
+    assert snapshot["training"]["progress_pct"] == pytest.approx(0.008)
+    assert snapshot["training"]["update"] == 2
+    assert snapshot["stage"]["step"] == 80_000
+    assert snapshot["stage"]["start_step"] == 0
+    assert snapshot["stage"]["target_step"] == 250_000_000
+    assert snapshot["stage"]["cumulative_target_step"] == 250_000_000
+    assert snapshot["history"][-1]["step"] == 80_000
+    assert snapshot["history"][-1]["absolute_step"] == start_step + 80_000
+    assert snapshot["stage_spans"][0]["start_step"] == 0
+    assert snapshot["stage_spans"][0]["end_step"] == 250_000_000

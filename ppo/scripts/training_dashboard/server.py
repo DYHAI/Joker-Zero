@@ -282,7 +282,8 @@ class TrainingReader:
             }
 
         ordered_stages = sorted(stages, key=lambda item: item["index"])
-        previous_target = 0.0
+        progress_origin = finite_float(curriculum.get("progress_start_step")) or 0.0
+        previous_target = progress_origin
         for candidate in ordered_stages:
             configured_target = finite_float(candidate["target"])
             stage_end = (
@@ -308,13 +309,24 @@ class TrainingReader:
         if latest_step is None:
             latest_step = stage["latest_step"]
         global_step = latest_step or previous_target
+        display_step = max(0.0, global_step - progress_origin)
         total_target = finite_float(curriculum.get("total_budget"))
-        if total_target is None:
-            total_target = target
+        progress_target = finite_float(curriculum.get("progress_target_step"))
+        if progress_target is not None:
+            total_target = max(0.0, progress_target - progress_origin)
+        elif total_target is None:
+            total_target = max(0.0, target - progress_origin)
+        completion_step = (
+            progress_target
+            if progress_target is not None
+            else total_target + progress_origin
+            if total_target is not None
+            else None
+        )
         decisions_per_update = finite_float(curriculum.get("decisions_per_update"))
         global_update = (
-            math.floor(global_step / decisions_per_update)
-            if global_step is not None
+            math.floor(display_step / decisions_per_update)
+            if display_step is not None
             and decisions_per_update is not None
             and decisions_per_update > 0
             else None
@@ -328,7 +340,7 @@ class TrainingReader:
         mean_sps = sum(recent_sps) / len(recent_sps) if recent_sps else None
         now = time.time()
         status = "live" if now - stage["updated_at"] <= 180.0 else "stale"
-        if total_target is not None and global_step >= total_target:
+        if completion_step is not None and global_step >= completion_step:
             status = "complete"
 
         model_experiment = read_json(stage["dir"] / "model_experiment.json")
@@ -388,14 +400,18 @@ class TrainingReader:
             row["max_score"] = running_max_score
         history_total_points = len(history)
         history = _downsample_history(history)
+        if progress_origin > 0.0:
+            for row in history:
+                row["absolute_step"] = row["step"]
+                row["step"] = max(0.0, row["step"] - progress_origin)
 
         stage_spans = [
             {
                 "index": candidate["index"],
                 "name": candidate["name"],
                 "label": candidate["label"],
-                "start_step": candidate["stage_start"],
-                "end_step": candidate["stage_end"],
+                "start_step": max(0.0, candidate["stage_start"] - progress_origin),
+                "end_step": max(0.0, candidate["stage_end"] - progress_origin),
                 "budget": candidate["stage_budget"],
                 "started": bool(candidate["rows"]),
                 "current": candidate["index"] == stage["index"],
@@ -412,9 +428,9 @@ class TrainingReader:
                 "name": stage["name"],
                 "label": stage["label"],
                 "step": global_step - previous_target if global_step is not None else None,
-                "start_step": previous_target,
+                "start_step": max(0.0, previous_target - progress_origin),
                 "target_step": stage_budget,
-                "cumulative_target_step": target,
+                "cumulative_target_step": max(0.0, target - progress_origin),
                 "progress_pct": (
                     100.0 * (global_step - previous_target) / stage_budget
                     if global_step is not None
@@ -423,11 +439,11 @@ class TrainingReader:
                 ),
             },
             "training": {
-                "step": global_step,
+                "step": display_step,
                 "total_target": total_target,
                 "progress_pct": (
-                    100.0 * global_step / total_target
-                    if global_step is not None and total_target and total_target > 0
+                    100.0 * display_step / total_target
+                    if display_step is not None and total_target and total_target > 0
                     else None
                 ),
                 "update": global_update,
